@@ -176,6 +176,59 @@ CI gate is **soft** during Epics 0–3 (scaffolding) — tests run on every push
 
 The budget alert (Sprint 1.1 / 9.1) is **cost** observability — a separate concern from failure observability. Don't conflate.
 
+**Transcoder queries** (App Insights → Logs; the transcoder emits custom events with `cloud_RoleName = slaylist-transcoder` — see D24's Sprint 6.1 note). Every property is PII-free by construction (D32); join `songId` to the `Songs` table if you need the title.
+
+```kusto
+// Transcode failures, newest first — what failed, at which stage, and why
+customEvents
+| where name == "TranscodeFailed"
+| project timestamp,
+          songId   = tostring(customDimensions.songId),
+          reason   = tostring(customDimensions.reason),   // "<stage>:<status>:<code>", e.g. "download:403:AuthorizationPermissionMismatch"
+          detail   = tostring(customDimensions.detail),   // sanitized ffmpeg stderr (encode failures only)
+          revision = tostring(customDimensions.revision)
+| order by timestamp desc
+```
+
+```kusto
+// Every transcoder outcome in the last day (started / succeeded / failed / skipped)
+customEvents
+| where timestamp > ago(1d) and cloud_RoleName == "slaylist-transcoder"
+| project timestamp, name, songId = tostring(customDimensions.songId),
+          reason = tostring(customDimensions.reason), mode = tostring(customDimensions.mode),
+          elapsedMs = toint(customMeasurements.elapsedMs)
+| order by timestamp desc
+```
+
+A `reason` ending in `;failed-flip:<code>` means the record could **not** be set to `failed` and is still `processing` — fix it by hand (or re-run the one-shot below).
+
+## Transcoder manual one-shot (until Epic 7 wires the queue)
+
+Until Epic 7, nothing triggers the transcoder automatically: an upload sits in `processing` until an operator runs a one-shot (D50). The app scales to zero on an empty queue (D4 note), so the one-shot must also hold a replica up:
+
+```powershell
+# 1. Capture the raw blob name into a variable — do NOT print it (it embeds the title slug, D32).
+$blob = az storage blob list --account-name <storage-account> --auth-mode key -c raw-uploads --include m --query "[?metadata.songid=='<songId>'].name | [0]" -o tsv
+# 2. Point the app at it and hold one replica.
+az containerapp update -n <container-app> -g <resource-group> --set-env-vars "TRANSCODE_ONESHOT_BLOB=$blob" --min-replicas 1 -o none
+# 3. Watch for TranscodeSucceeded / TranscodeFailed / TranscodeSkipped (console or the KQL above).
+az containerapp logs show -n <container-app> -g <resource-group> --type console --tail 20
+# 4. ALWAYS revert — leaving min-replicas 1 is an always-on replica (cost), and the env var is not in Bicep (drift).
+az containerapp update -n <container-app> -g <resource-group> --remove-env-vars TRANSCODE_ONESHOT_BLOB --min-replicas 0 -o none
+```
+
+Re-running a one-shot against a song that is already `ready` is safe — it logs `TranscodeSkipped` (`not-processing:ready`). For a pre-6.1 upload whose blob lacks `libraryid` metadata, also set `TRANSCODE_ONESHOT_LIBRARY_ID=slaylist-home`.
+
+## Shared-type deploy order (frontend/API vs. transcoder)
+
+The SWA app (frontend + API, `deploy-dev.yml`) and the transcoder image (`deploy-transcoder-dev.yml`) deploy **independently**, so a change to a shared type has a window where one side runs the old shape. The transcoder bundles `@slaylist/shared` at image build (D50); the API mirrors its runtime constants (D46). Rule:
+
+- **Additive changes are order-free** — the D45 schema policy (new fields optional, unknown values tolerated on read) means either side can ship first. Prefer this shape.
+- **A new enum value / format the transcoder will *write*** (e.g. adding `'opus'` output): ship the **readers first** — the API (its `AUDIO_FORMATS` mirror + upgrade-on-read in `api/src/songs/entity.ts`, which drops an unrecognized `format` rather than failing) and the frontend — **then** the transcoder. Readers that already understand a value never see an unknown one.
+- **A breaking change** (rename / re-type) follows D45's upgrade-on-read: readers tolerate both shapes first, the writer flips second, the old shape is dropped last.
+
+Sprint 6.1 followed this: the API's `format` validation + upgrade-on-read deployed to dev before the transcoder first wrote `format: 'm4a'`.
+
 ## Storage auth (D25)
 
 The SWA managed-functions API authenticates to Storage via a **connection string** (Managed Identity is unavailable on managed functions — platform-forced). The connection string lives in SWA app settings + GitHub Actions secrets, never in code. The Container App transcoder uses **Managed Identity** + RBAC role assignments. Split auth posture is intentional and recorded in D25; don't try to unify it without first moving to bring-your-own-functions.

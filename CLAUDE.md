@@ -92,7 +92,7 @@ The original goal, in the owner's words: *let my kids have fun making songs and 
 - Transcoder: Azure **Container App** running ffmpeg, scale-to-zero, triggered by a queue.
 - Eventing: **Event Grid** → **queue** (Storage Queue to start; Service Bus only if outgrown).
 - Identity: **Entra ID**, three roles.
-- Audio format: **Opus** (or AAC for max device compatibility) — decided per ARCHITECTURE.md.
+- Audio format: **AAC in `.m4a`, 160 kbps** — decided in Sprint 6.1 (D9 resolution; Opus was the original preference, kept as a one-constant switch). Encoder per D27: ffmpeg's built-in `aac`, never `libfdk_aac`.
 
 ## Conventions
 

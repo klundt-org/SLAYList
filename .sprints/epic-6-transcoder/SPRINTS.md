@@ -56,6 +56,9 @@ Acceptance:
   - Record which mitigation was chosen and why in `docs/DECISIONS.md` (a sub-bullet under D32, not a new D-entry — D32 already contemplates both).
 
 ## Sprint 6.2 — Containerize with ffmpeg  **[Agent]**
+
+> **Folded into Sprint 6.1 (owner decision at 6.1 planning).** With 6.0's image pipeline already proven, splitting "logic" / "image" / "deploy" into three sprints would have shipped two intermediate states nobody could verify end to end. 6.1 delivered all three; this sprint's acceptance is met there (Dockerfile + D27 encoder guard, ffmpeg version + encoders in `docs/VERSIONS.md`, base image in D50). Kept as a record, not deleted.
+
 - As a developer, I want a Dockerfile with ffmpeg baked in so the worker runs anywhere.
 
 Acceptance:
@@ -68,6 +71,9 @@ Acceptance:
 - Base image choice (Debian-based, Alpine-based, or community image without nonfree codecs) recorded in `docs/VERSIONS.md` + `docs/DECISIONS.md` if it constitutes a new architectural choice worth documenting.
 
 ## Sprint 6.3 — Build/push image, deploy to dev Container App  **[Both]**
+
+> **Folded into Sprint 6.1** (see the 6.2 note). The image is pushed by the 6.0 pipeline, runs on the dev Container App, and a manual one-shot transcoded a real uploaded file end to end on 2026-12-01 (`docs/VERSIONS.md` 0.3.2). Kept as a record, not deleted.
+
 - As the owner, I want the image deployed to the dev Container App so it's ready for the event trigger.
 Acceptance: image pushed to a registry; dev Container App runs it; manual invocation transcodes a real file end to end.
 

@@ -48,7 +48,7 @@ A private, login-gated family music library. Kids upload songs they made, play t
 3. The raw-file-landing emits a blob-created event to Event Grid.
 4. Event Grid routes it to the queue.
 5. The queue wakes the Container App from zero.
-6. The Container App runs ffmpeg, writes the finished Opus/AAC to the finished area, and flips the record to `ready` (or `failed` on error, via retry/dead-letter).
+6. The Container App runs ffmpeg, writes the finished AAC/.m4a to the finished area, and flips the record to `ready` (or `failed` on error, via retry/dead-letter).
 7. The app shows the song as ready; listeners play it, and the browser caches it for cheap repeat plays.
 
 ## Why each component (short)
@@ -108,7 +108,9 @@ Making the library the partition is deliberate: library-scoping (D20) becomes **
 
 ## Audio format
 
-Opus (smaller, open) is preferred; AAC/.m4a is the max-compatibility fallback for older Apple devices. Transcoder converts all uploads to the chosen output. Decide one as the default in Epic 6; keep the input allowlist permissive, the output single and consistent.
+**Decided in Sprint 6.1: AAC in an `.m4a` container at 160 kbps** is the single, consistent output (D9 resolution). Opus (smaller, open) was the original preference, but AAC/.m4a plays everywhere — including the older Apple devices the kids use — and the size difference doesn't matter at family scale. The input allowlist stays permissive (mp3/wav/m4a/flac/ogg/opus); the transcoder converts every upload to the one output with ffmpeg's built-in `aac` encoder (D27). Switching to Opus later is a one-constant change in `shared` (`OUTPUT_FORMAT`) plus a re-transcode from the kept originals (D28); `libopus` stays in the image for that reason.
+
+*Original framing (pre-6.1), kept for the record:* Opus preferred; AAC/.m4a the max-compatibility fallback; decide one as the default in Epic 6.
 
 ## Caching / cost
 
