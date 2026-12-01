@@ -93,7 +93,7 @@ The core loop (4→5→6→7) is split into separately-testable layers on purpos
   - Audit: all 144 existing tests were already unit tests.
   - The blob-name guard now accepts D28's `_test-*` prefix.
   - `/wrap-sprint` found no critical issues; deferred items are in BACKLOG.
-  - **Post-merge check:** the deploy workflow's pre-push integration gate must run green on `develop`.
+  - **✅ Post-merge check verified (2026-12-01):** on `develop`, `deploy-transcoder-dev` ran unit 29/29, then the integration gate 5/5 inside the image, *then* pushed, and the new revision provisioned on the pushed digest. `ci-integration` and `deploy-dev` were green too.
 - **Exit:** hand the container a raw file → finished song + updated record (manual trigger).
 
 ### Epic 7 — Event wiring
