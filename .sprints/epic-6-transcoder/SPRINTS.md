@@ -110,6 +110,28 @@ Acceptance: image pushed to a registry; dev Container App runs it; manual invoca
 
 Out of scope: automated **live** tests against dev in CI (CI would need write access to live data, and D28 means raw test files accumulate). Epic 7's end-to-end checks stay operator-run.
 
+## Sprint 6.5 — Epic 6 hardening: dev alerts, base-image updates, integration parity  **[Agent]** *(inserted/emergent from the 6.1/6.4 wraps)*
+
+**Why:** the 6.1 and 6.4 wraps deferred a short list of fixes into BACKLOG Emergent. The owner picked these to close Epic 6 cleanly.
+
+- As the owner, I want the open Dependabot alerts cleared.
+  Acceptance:
+  - `cross-spawn` (critical), `glob` (moderate) and `minimatch` (high) are dev-only and cleared via the 6.0.1 drill: bump the exact-pinned `overrides`.
+  - Re-verify build, unit tests and the azurite round-trip.
+  - `SECURITY.md` stays true.
+  - The two stale Dependabot security PRs, which are superseded by versions already on `develop`, are closed.
+- As the owner, I want the transcoder's pinned base image to get update proposals.
+  Acceptance: a `.github/dependabot.yml` with the `docker` ecosystem on `/transcoder` (digest bumps for `node:22-bookworm-slim`), plus `github-actions` for workflow action versions. Each bump still goes through `ci-integration`, so it is never auto-merged blind.
+- As a developer, I want the integration suite to run as the image's own non-root user.
+  Acceptance: `integration-in-image.sh` runs the container as the image's `node` user (not the host uid), so CI exercises the same user as production.
+- As the owner, I want to run the integration suite locally without a machine-wide ffmpeg.
+  Acceptance:
+  - A script installs a pinned ffmpeg build into a gitignored repo-local `.tools/` directory, checksum-verified.
+  - `pnpm test:integration` finds it automatically, with no global PATH change.
+  - Documented in DEVELOPER_GUIDE "Testing", including the version-skew caveat (the image is the canonical ffmpeg).
+
+Out of scope: making `ci-integration` a required check (accepted in D51; the deploy gate is the hard stop).
+
 ---
 ### Reviewer focus (/wrap-sprint)
 - Sr dev (lead): failure paths set `failed` (no stuck `processing`); idempotent if the same job runs twice.
