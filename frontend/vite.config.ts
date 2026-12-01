@@ -56,5 +56,7 @@ export default defineConfig({
     environment: 'happy-dom',
     globals: false,
     include: ['src/**/*.test.{ts,tsx}'],
+    // Unit tier only (D51): integration tests (`*.int.test.*`) run via their own config/script.
+    exclude: ['src/**/*.int.test.{ts,tsx}'],
   },
 });

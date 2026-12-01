@@ -95,6 +95,13 @@ describe('pure helpers', () => {
     expect(rawExtension('../etc/passwd.mp3')).toBeNull();
     expect(rawExtension('dir/song.mp3')).toBeNull();
     expect(rawExtension('noext')).toBeNull();
+    expect(rawExtension('.hidden.mp3')).toBeNull();
+    expect(rawExtension('-flag.mp3')).toBeNull();
+  });
+
+  it('rawExtension accepts D28 operator test artifacts (`_test-*`) — Sprint 6.4', () => {
+    expect(rawExtension('_test-failpath_20261201-123143_abc123.mp3')).toBe('mp3');
+    expect(rawExtension('_test-../x.mp3')).toBeNull();
   });
 
   it('finishedBlobName keeps the D8 stem and swaps the extension (deterministic)', () => {
