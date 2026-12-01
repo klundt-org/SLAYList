@@ -14,7 +14,10 @@
 #
 # SOURCE: gyan.dev's official Windows builds (GitHub mirror GyanD/codexffmpeg), "essentials"
 # variant: GPL, no nonfree codecs, so no libfdk_aac (D27). The zip's SHA-256 is pinned below and
-# verified before anything is extracted.
+# verified before anything is extracted. gyan.dev publishes no checksum for archived releases, so the
+# pin was recorded from the first download (2026-12-01, size matching the release asset). It is
+# trust-on-first-use: it guarantees every later install gets the same bytes, not that the first was
+# genuine. Acceptable for a local-only test tool that never ships.
 #
 # Usage (from the repo root):  powershell -ExecutionPolicy Bypass -File scripts\install-ffmpeg-local.ps1
 

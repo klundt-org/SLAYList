@@ -65,6 +65,7 @@ Things deliberately deferred, plus ideas that surface mid-build. This is the par
   - The image is `node:22-bookworm-slim` pinned **by digest** (reproducible, D50), and the repo has no `.github/dependabot.yml`. Nothing proposes a digest bump, so the Node runtime and base OS libraries stay frozen at the 2026-11-26 image until someone bumps them by hand.
   - `apt-get install ffmpeg` is *not* version-pinned, so ffmpeg picks up bookworm security patches on each build. This is deliberate: an exact Debian pin breaks the build as soon as a security update supersedes it. Bookworm stays on 5.1.x, and the D27 guard re-checks the encoders every build.
   - Fix: add a `dependabot.yml` with the `docker` ecosystem for `/transcoder` (it proposes digest bumps as PRs) and decide the cadence. Candidate for Sprint 6.5.
+  - **✅ Resolved (Sprint 6.5):** `.github/dependabot.yml` proposes weekly digest bumps for `/transcoder` (Node majors ignored, D18) plus monthly grouped github-actions bumps. Each bump runs `ci-integration` before merge. Merge procedure, including the D16 sign-off amend, is in DEVELOPER_GUIDE "Testing".
 - **Orphaned finished copy when the record write fails after upload (LOW — Sr Dev).** Source: Sprint 6.1 `/wrap-sprint`.
   - If the transcoder uploads the finished `.m4a`, then the ETag-conditional record flip hits a 412 (record changed or deactivated mid-job) or throws, the finished blob is left behind while the record is not `ready`.
   - The copy is derivative and its name is deterministic, so a later successful run overwrites it, and deleting from `finished` is allowed (D28 protects only `raw-uploads`).
@@ -81,13 +82,16 @@ Things deliberately deferred, plus ideas that surface mid-build. This is the par
 - **Integration tests run in the image as the host uid, not the image's `node` user (LOW — Sr Dev).** Source: Sprint 6.4 `/wrap-sprint`.
   - `integration-in-image.sh` runs `docker run --user $(id -u)` so Vitest can write its cache into the mounted checkout. Production runs as `node`, so a permissions-dependent ffmpeg behaviour, such as an unwritable work dir, would not be caught.
   - Fix if it ever matters: copy the checkout into a writable path inside the container instead of mounting it.
+  - **✅ Resolved (Sprint 6.5):** the suite now runs as `node` with the checkout mounted read-only. The Vitest cache moved to the OS temp dir, and `--configLoader runner` avoids a config temp file. Passed 5/5 in CI.
 - **`ci-integration` is visible but not a required check (LOW — DevOps, accepted in D51).** Source: Sprint 6.4 `/wrap-sprint`.
   - A path-filtered required check would block unrelated PRs, so a red integration run does not block merge by itself. The deploy workflow's pre-push gate is the hard guarantee.
   - Upgrade path if wanted: an always-run job that path-filters internally (e.g. `dorny/paths-filter`) and reports success when skipped, made required.
 - **Owner can't run the integration tier locally (LOW — Support).** Source: Sprint 6.4 `/wrap-sprint`.
   - The suite needs ffmpeg, or Docker for the in-image run, and neither is on the dev machine today. Locally it skips with a clear message, and CI runs it.
   - Optional: install ffmpeg (e.g. `winget install ffmpeg`) to run `pnpm test:integration` directly, or Docker Desktop for the exact-image run.
+  - **✅ Resolved (Sprint 6.5):** `scripts/install-ffmpeg-local.ps1` installs a pinned, checksum-verified ffmpeg 5.1.2 into the gitignored repo-local `.tools/` (owner preference: tools jailed per project, not machine-wide). `pnpm test:integration` picks it up automatically and passed 5/5 on the dev machine.
 - **Two new dev-only Dependabot alerts on `develop` (MODERATE — the recurring override routine).** Source: Sprint 6.4 (seen on push, 2026-12-01).
   - **Critical:** `cross-spawn` (Windows batch-file command injection; fixed in 7.1.0).
   - **Moderate:** `glob` (`ignore` patterns lack the brace-expansion limit; fixed in 14.0.6).
   - Both are `scope=development` in `pnpm-lock.yaml`, so nothing deployed is affected. Clear them with the Sprint 6.0.1 refresh-then-override drill. Candidate for Sprint 6.5.
+  - **✅ Resolved (Sprint 6.5):** a third alert, `minimatch` (high), had joined them. All three cleared by overrides: `cross-spawn` 7.1.0, `glob` 14.0.6, `minimatch` 11.0.9. The two stale Dependabot security PRs, already superseded on `develop`, were closed. See SECURITY.md.
