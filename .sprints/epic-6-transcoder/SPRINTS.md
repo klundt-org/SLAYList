@@ -77,6 +77,39 @@ Acceptance:
 - As the owner, I want the image deployed to the dev Container App so it's ready for the event trigger.
 Acceptance: image pushed to a registry; dev Container App runs it; manual invocation transcodes a real file end to end.
 
+## Sprint 6.4 — Test strategy: unit vs. integration split  **[Agent]** *(inserted/emergent)*
+
+**Why (emergent at 6.1 wrap):** every test in the repo today is a unit test with mocked I/O. 6.1's failure path (`bad input → failed`) was unit-tested against a *fake* encoder, so nothing automated proved that **real ffmpeg 5.1** on a corrupt file exits non-zero and maps to `FfmpegError`. It was proven once, by hand, on dev (2026-12-01: record → `failed`, `TranscodeFailed` with `reason=encode:ffmpeg-exit-1` and a sanitized `detail` queryable in App Insights). The owner wants a deliberate split so both kinds exist **and** so a change that doesn't need the slow tier doesn't run it.
+
+- As a developer, I want a written test taxonomy so I know which tier a new test belongs in.
+  Acceptance: `docs/DEVELOPER_GUIDE.md` "Testing" section + a DECISIONS entry defining three tiers:
+  - **unit:** pure logic, all I/O faked; runs on every change and every PR; fast.
+  - **integration:** real dependencies but no cloud — real ffmpeg inside the built image, Azurite for blob/table/queue; runs only when the paths it covers change.
+  - **live verification:** operator-run against dev using the runbooks, never in CI, evidence recorded at the sprint wrap.
+- As a developer, I want the tiers invoked separately.
+  Acceptance:
+  - Each package's `test` script runs **unit only**.
+  - A separate `test:integration` script runs integration (a distinct file suffix, e.g. `*.int.test.ts`, plus its own vitest config, so neither picks up the other).
+  - The root `pnpm test` stays unit-only.
+- As the owner, I want CI to run integration tests only when they're relevant.
+  Acceptance: CI runs integration jobs behind **path filters** (e.g. `transcoder/**` → the transcoder integration job). Unit tests still gate every PR.
+- As the owner, I want the first real integration tests on the riskiest seam.
+  Acceptance: the transcoder integration suite runs inside the **built image**, against real ffmpeg:
+  - a corrupt input → `FfmpegError` (non-zero exit);
+  - a tiny valid input → `.m4a` with the AAC codec, 160 kbps, and a positive duration;
+  - stderr is sanitized (no filename reaches `detail`).
+
+  It runs in the transcoder workflow **before** the image is pushed or deployed.
+- As a developer, I want the existing tests audited.
+  Acceptance: each existing `*.test.ts` across api / frontend / transcoder / shared is classified. Anything that is really an integration test (e.g. anything needing Azurite) moves to the integration tier.
+- Test-artifact naming fix (found live 2026-12-01).
+  Acceptance:
+  - Reconcile D28's operator test-artifact prefix `_test-*` with the transcoder's blob-name guard (`SAFE_BLOB_NAME` must start alphanumeric, so a `_test-*` raw blob is skipped as `invalid-blob-name` before reaching ffmpeg).
+  - Either allow a leading `_` in the guard, or change the convention to one marker usable end to end (relevant to Epic 7's live checks).
+  - Record the choice in D28.
+
+Out of scope: automated **live** tests against dev in CI (CI would need write access to live data, and D28 means raw test files accumulate). Epic 7's end-to-end checks stay operator-run.
+
 ---
 ### Reviewer focus (/wrap-sprint)
 - Sr dev (lead): failure paths set `failed` (no stuck `processing`); idempotent if the same job runs twice.

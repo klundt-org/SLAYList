@@ -176,7 +176,7 @@ CI gate is **soft** during Epics 0–3 (scaffolding) — tests run on every push
 
 The budget alert (Sprint 1.1 / 9.1) is **cost** observability — a separate concern from failure observability. Don't conflate.
 
-**Transcoder queries** (App Insights → Logs; the transcoder emits custom events with `cloud_RoleName = slaylist-transcoder` — see D24's Sprint 6.1 note). Every property is PII-free by construction (D32); join `songId` to the `Songs` table if you need the title.
+**Transcoder queries** (App Insights → Logs; the transcoder emits custom events with `cloud_RoleName = slaylist-transcoder` — see D24's Sprint 6.1 note). Every property is PII-free by construction (D32); join `songId` to the `Songs` table if you need the title. Running these from **Windows PowerShell 5.1** via `az monitor app-insights query --analytics-query`? Use single quotes for KQL string literals (`name == 'TranscodeFailed'`). PS 5.1 strips embedded double quotes when calling native executables, so the query reaches the CLI malformed and fails with an unhelpful `BadArgumentError`.
 
 ```kusto
 // Transcode failures, newest first — what failed, at which stage, and why
