@@ -148,6 +148,7 @@ module containerApp 'containerapp.bicep' = {
     containerCpu: containerCpu
     maxReplicas: maxReplicas
     storageName: storage.outputs.storageName
+    transcodeQueueName: storage.outputs.transcodeQueueName
   }
 }
 

@@ -8,10 +8,11 @@
 //   - Storage Blob Data Contributor  (read raw, write finished)
 //   - Storage Table Data Contributor (flip the Songs record to `ready` on completion)
 //
-// Sprint 6.1 replaced the placeholder image with the real transcoder; Epic 7 adds the
-// Event Grid → queue subscription AND the queue-data-plane RBAC the consumer needs
-// (Storage Queue Data Message Processor) — deliberately not captured here because the live
-// dev MI does not carry it yet. RBAC is captured so the MI is ready for blob/table work.
+// Sprint 6.1 replaced the placeholder image with the real transcoder, and added the azure-queue
+// SCALE RULE (+ Storage Queue Data Reader on the work queue, for KEDA to read its length) — without
+// any scale rule KEDA has no trigger and the revision ran pinned at max scale (always-on), breaking
+// D4 scale-to-zero. Epic 7 adds the Event Grid → queue subscription AND the consumer's dequeue RBAC
+// (Storage Queue Data Message Processor).
 
 @description('Azure region (full name).')
 param location string
@@ -30,6 +31,9 @@ param containerAppImage string = 'ghcr.io/klundt-org/slaylist-transcoder:dev'
 
 @description('Storage account name — for RBAC scope (same RG as this deployment).')
 param storageName string
+
+@description('Transcode work-queue name (from the storage module) — the scale-from-zero trigger (D4/D6).')
+param transcodeQueueName string
 
 @description('Log Analytics workspace name — for CAE log-ingestion key lookup (same RG).')
 param lawName string
@@ -82,6 +86,10 @@ resource storageRef 'Microsoft.Storage/storageAccounts@2023-05-01' existing = {
   name: storageName
 }
 
+resource transcodeQueueRef 'Microsoft.Storage/storageAccounts/queueServices/queues@2023-05-01' existing = {
+  name: '${storageName}/default/${transcodeQueueName}'
+}
+
 resource appInsightsRef 'Microsoft.Insights/components@2020-02-02' existing = {
   name: appInsightsName
 }
@@ -110,7 +118,10 @@ resource cae 'Microsoft.App/managedEnvironments@2024-03-01' = {
 }
 
 // --- Container App (the transcoder; real image since Sprint 6.1) ---
-resource containerApp 'Microsoft.App/containerApps@2024-03-01' = {
+// API 2025-01-01 (not 2024-03-01 like the CAE): the first GA version whose azureQueue scale rule
+// accepts `accountName` + `identity` — i.e. KEDA authenticates with the app's MI, no connection
+// string (D25).
+resource containerApp 'Microsoft.App/containerApps@2025-01-01' = {
   name: caName
   location: location
   tags: tags
@@ -164,6 +175,25 @@ resource containerApp 'Microsoft.App/containerApps@2024-03-01' = {
       scale: {
         minReplicas: 0 // scale-to-zero per D4 (idle ~= free) — kept for dev AND prod
         maxReplicas: maxReplicas // parameterized; dev default 1, prod may raise
+        // Platform defaults, pinned explicitly: API 2025-01-01 reads them back, so leaving them
+        // unset makes every what-if/drift-check show a spurious delete.
+        pollingInterval: 30 // seconds between KEDA queue-length checks
+        cooldownPeriod: 300 // seconds after the last job before scaling back to 0
+        // The scale-from-zero trigger (ARCHITECTURE "the queue wakes the Container App from zero").
+        // REQUIRED for D4: with NO rule, KEDA's ScaledObject has no triggers and the revision runs
+        // pinned at maxReplicas forever (observed Sprint 6.1: "RunningAtMaxScale"). Empty queue -> 0.
+        // Auth = the app's system MI (D25) + the Queue Data Reader assignment below.
+        rules: [
+          {
+            name: 'transcode-queue'
+            azureQueue: {
+              accountName: storageName
+              queueName: transcodeQueueName
+              queueLength: 1 // one replica per pending job (bounded by maxReplicas)
+              identity: 'system'
+            }
+          }
+        ]
       }
     }
   }
@@ -206,6 +236,26 @@ resource tableDataContributorAssignment 'Microsoft.Authorization/roleAssignments
   name: guid(storageRef.id, containerApp.id, tableDataContributorRoleId)
   properties: {
     roleDefinitionId: tableDataContributorRoleId
+    principalId: containerApp.identity.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+// --- RBAC: Storage Queue Data Reader on the WORK QUEUE only (Sprint 6.1) ---
+// Built-in role ID: 19e7f393-937e-4f77-808e-94535e297925
+// For the KEDA azure-queue scale rule to read the queue length under the app's MI (D25 — no
+// connection string). Read-only and scoped to the one queue (least privilege). The consumer's
+// dequeue/delete rights (Storage Queue Data Message Processor) are still Epic 7.
+var queueDataReaderRoleId = subscriptionResourceId(
+  'Microsoft.Authorization/roleDefinitions',
+  '19e7f393-937e-4f77-808e-94535e297925'
+)
+
+resource queueDataReaderAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: transcodeQueueRef
+  name: guid(transcodeQueueRef.id, containerApp.id, queueDataReaderRoleId)
+  properties: {
+    roleDefinitionId: queueDataReaderRoleId
     principalId: containerApp.identity.principalId
     principalType: 'ServicePrincipal'
   }

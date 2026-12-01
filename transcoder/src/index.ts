@@ -5,12 +5,16 @@
  * Transcoder entry point (Sprint 6.1).
  *
  * Modes:
- *   - default: start, emit `TranscoderStarted`, then idle. Under scale-to-zero (minReplicas 0, D4)
- *     nothing starts a replica at rest; Epic 7 replaces the idle with the queue consumer, which
- *     calls the same `runTranscode`.
+ *   - default: start, emit `TranscoderStarted`, then idle. Scale-to-zero (D4) is enforced by the
+ *     Container App's azure-queue scale rule on the work queue (containerapp.bicep): with the queue
+ *     empty, KEDA scales the app to 0 and SIGTERMs this idle process. (Without ANY scale rule, KEDA
+ *     has no trigger and the revision runs pinned at max scale — the Sprint 6.1 always-on finding.)
+ *     Epic 7 replaces the idle with the queue consumer, which calls the same `runTranscode`.
  *   - manual one-shot (Epic 6 "manual trigger"): when `TRANSCODE_ONESHOT_BLOB` is set, transcode
- *     that one `raw-uploads` blob at startup, then idle. Idempotent — a replica restart re-runs it
- *     and the job cleanly skips a record that is no longer `processing`.
+ *     that one `raw-uploads` blob at startup, then idle. The operator ALSO sets `--min-replicas 1`
+ *     (the queue is empty, so nothing else would start a replica) and reverts both afterwards.
+ *     Idempotent — a replica restart re-runs it and the job cleanly skips a record that is no
+ *     longer `processing`.
  *
  * Env (all non-secret except the App Insights connection string, which arrives via a Container
  * App secretRef — never in the image or the repo):
