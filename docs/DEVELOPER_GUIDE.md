@@ -187,6 +187,21 @@ docker build -t slaylist-transcoder:it transcoder
 transcoder/scripts/integration-in-image.sh slaylist-transcoder:it
 ```
 
+The in-image run uses the image's own non-root `node` user (the production user) and mounts the checkout **read-only**, so the suite can never write into your tree (Sprint 6.5).
+
+**Running it on a Windows dev machine without Docker (Sprint 6.5).** Install a pinned ffmpeg into the repo, not the machine:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install-ffmpeg-local.ps1
+pnpm test:integration
+```
+
+- The script downloads gyan.dev's ffmpeg **5.1.2** "essentials" build, verifies its pinned SHA-256, and unpacks only `ffmpeg.exe`/`ffprobe.exe` (+ the license) into `.tools/ffmpeg/`, which is gitignored. Delete `.tools/` to uninstall.
+- `vitest.integration.config.ts` puts `.tools/ffmpeg/bin` on `PATH` **for the test run only**. No global install, no `PATH` change, no clash with other projects' ffmpeg.
+- **Version skew:** the image ships Debian's 5.1.x (newer bugfix level); 5.1.2 is the newest 5.1 Windows build. A local pass is a fast signal; the in-image run in CI stays the gate.
+
+**Dependabot PRs (Sprint 6.5).** `.github/dependabot.yml` proposes transcoder base-image digest bumps (weekly) and workflow-action bumps (monthly, grouped). Dependabot's commits carry no `Signed-off-by`, and D16 requires one on every commit. Before merging, a maintainer reviews the bump, then adds the sign-off and force-pushes the Dependabot branch: `git commit --amend -s --no-edit`. A base-image bump must show `ci-integration` green (real ffmpeg in the rebuilt image) before merge. Never auto-merge it.
+
 **Operator test artifacts** (live tier) use the D28 `_test-*` prefix. Since Sprint 6.4 the transcoder accepts that prefix, so a `_test-*` raw blob can run through a one-shot end to end. Remove it in the same session (D28 carve-out).
 
 ## CI

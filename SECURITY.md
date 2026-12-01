@@ -16,6 +16,12 @@ By Sprint 6.0.1 the open count had grown to **91** (3 critical, 34 high, 43 mode
 
 **What cleared it:** a within-range refresh of the whole workspace lockfile (`pnpm update -r`), which pulls the fixed transitive versions the parents' ranges already permitted and clears dozens of advisories "for free" — bumping `@azure/static-web-apps-cli`→2.1.0, `azurite`→3.38.0, `azure-functions-core-tools`→4.17.0, `vite`→6.4.6, `vitest`→4.1.12 among the dev/build tooling, and carrying **within-major** bumps of the frontend's runtime deps too (`react`/`react-dom` 19.0→19.3, `@azure/msal-browser` 5.27→5.30, `@azure/msal-react` 5.7→5.8 — no breaking major bump). Plus one direct-devDep range bump (`happy-dom` `^20`→`^21`) and an expanded, exact-pinned `overrides` block (`adm-zip`, `glob`, `minimatch`, `@azure/msal-node`, `@opentelemetry/instrumentation-http`, and — via a new **range-window** selector that spares the frontend's healthy `vite@6.4.6` — `vite@7.x`/`esbuild` as bundled by `vitest`). As in 3.1.5, applied **empirically and verified not to break anything**: clean `pnpm -r build`, the full test suite (114 tests), `swa`/`func` CLIs loading, and an azurite blob/table/queue round-trip all pass. `pnpm audit` drops from 23 to **3** on the refreshed tree.
 
+### Sprint 6.5 top-up (2026-12-01)
+
+Three more dev-only alerts appeared on `develop`: `cross-spawn` (critical), `minimatch` (high) and `glob` (moderate). All three sit only under `@azure/static-web-apps-cli` / `azure-functions-core-tools` (local CLIs). Two were our own exact-pinned overrides aging out, which is the predicted maintenance cost. The drill cleared them: `cross-spawn` → 7.1.0 (new override), `glob` → 14.0.6, `minimatch` → 11.0.9. Verified: clean `pnpm -r build`, 145 unit tests, `swa`/`func`/`azurite` CLIs load. None of the three is in azurite's tree. `pnpm audit` is back to the same 3 dismissed residuals below.
+
+Sprint 6.5 also added `.github/dependabot.yml`, so the transcoder's digest-pinned base image (`node:22-bookworm-slim`) now gets update PRs. Before that, nothing would ever have refreshed its OS and Node patches.
+
 ### What's left, and why it's not "open and ignored"
 
 Three advisories remain, all dev-only and either unpatched upstream or unpatchable here:

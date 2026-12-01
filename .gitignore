@@ -22,6 +22,8 @@ local.settings.json
 .idea/
 .DS_Store
 Thumbs.db
+# repo-local tool binaries (Sprint 6.5): scripts/install-ffmpeg-local.ps1 -> .tools/ffmpeg
+/.tools/
 # logs
 *.log
 npm-debug.log*

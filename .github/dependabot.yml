@@ -1,0 +1,37 @@
+# Copyright (c) 2026 Ray Klundt
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Sprint 6.5 — Dependabot VERSION updates (security alerts/updates for npm are already on at the repo
+# level and are handled by the override drill; see pnpm-workspace.yaml + SECURITY.md). npm version
+# updates are deliberately NOT enabled here: the workspace bumps deliberately, in sprints.
+#
+#   - docker (/transcoder): the base image is pinned BY DIGEST (node:22-bookworm-slim@sha256:...), so
+#     nothing would ever refresh it — Debian/Node security fixes would silently age out. Dependabot
+#     proposes the new digest as a PR; that PR runs ci-integration (real ffmpeg in the rebuilt image),
+#     and merging it to develop redeploys through deploy-transcoder-dev's integration gate. Never
+#     auto-merged. Major Node bumps are ignored: Node 22 is the D18 runtime pin, changed on purpose.
+#   - github-actions: keeps the workflow actions current; grouped into one monthly PR to limit noise.
+
+version: 2
+updates:
+  - package-ecosystem: docker
+    directory: /transcoder
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: "chore(transcoder-image)"
+    ignore:
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: "chore(actions)"
+    groups:
+      actions:
+        patterns: ["*"]

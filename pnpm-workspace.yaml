@@ -54,8 +54,10 @@ overrides:
   #   Dismissed in GitHub, not overridden. See SECURITY.md.
   'vite@>=7.0.0 <7.3.7': 7.3.7                   # vitest's BUNDLED vite 7.x only (frontend stays 6.4.6)
   'esbuild@>=0.27.3 <0.28.1': 0.28.1             # via vitest > vite 7.x
-  'glob@>=9.0.0 <14.0.2': 14.0.2                 # @azure/static-web-apps-cli transitive (9-14 window)
-  'minimatch@>=7.0.0 <11.0.1': 11.0.1            # @azure/static-web-apps-cli transitive (7-11 window)
+  'glob@>=9.0.0 <14.0.6': 14.0.6                 # @azure/static-web-apps-cli transitive (9-14 window); 14.0.2->14.0.6 in 6.5
+  'minimatch@>=7.0.0 <11.0.9': 11.0.9            # @azure/static-web-apps-cli transitive (7-11 window); 11.0.1->11.0.9 in 6.5
+  # --- Sprint 6.5 addition (dev-only) ---
+  'cross-spawn@>=7.0.0 <7.1.0': 7.1.0            # @azure/static-web-apps-cli > execa / devcert (local CLI only)
   '@azure/msal-node@<7.1.0': 7.1.0               # @azure/static-web-apps-cli (used only by `swa login`, never run here)
   '@opentelemetry/instrumentation-http@>=0.204.0 <0.222.0': 0.222.0  # azurite's own App Insights telemetry (runs --silent)
   # uuid is DELIBERATELY NOT overridden: the only patched line (>=11.1.1) dropped the `uuid/v4`

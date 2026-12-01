@@ -660,4 +660,9 @@ If a real-RG resource fails to materialize from the Bicep, the Bicep is fixed be
 - **Verified:** the transcoder suite passed 5/5 inside the built image in `ci-integration` on the 6.4 PR (2026-12-01; `REQUIRE_FFMPEG=1`, so no test could skip).
 - **D28 alignment:** the transcoder's blob-name guard now accepts a leading `_`, so the `_test-*` operator artifacts can run end to end. A leading `.` or `-`, `/`, and `..` stay rejected.
 
+**Implementation notes (Sprint 6.5):**
+- The in-image run now uses the image's `node` user with the checkout mounted read-only (Vitest's cache goes to the OS temp dir; `--configLoader runner` avoids a config temp file). CI exercises the same user as production.
+- A developer can run the integration tier locally without Docker or a machine-wide ffmpeg: `scripts/install-ffmpeg-local.ps1` puts a pinned, checksum-verified ffmpeg 5.1.2 into the gitignored `.tools/`, and the integration config adds it to `PATH` for the test run only. The image stays the canonical ffmpeg (bugfix-level skew: 5.1.2 local vs. Debian 5.1.x).
+- `.github/dependabot.yml` proposes base-image digest bumps; each runs `ci-integration` before merge, and the deploy gate re-runs it before push.
+
 **Cross-references:** **D23** (Vitest; the unit tier's hard gate), **D27** (codec guard — integration now also proves the encoder behaves), **D28** (operator test artifacts), **D32** (no PII in telemetry — asserted against real ffmpeg output), **D50** (transcoder runtime shape).
