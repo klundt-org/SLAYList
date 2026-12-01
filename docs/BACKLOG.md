@@ -78,3 +78,16 @@ Things deliberately deferred, plus ideas that surface mid-build. This is the par
 - **ffmpeg `detail` relies on error-level stderr not echoing tag text (LOW — InfoSec, accepted).** Source: Sprint 6.1 `/wrap-sprint`.
   - `TranscodeFailed.detail` carries ffmpeg's error-level stderr tail with the work directory scrubbed (D32 (a)). At `-loglevel error` ffmpeg does not dump the metadata block, and the live failure on 2026-12-01 showed only `<work>/<songId>.mp3`.
   - The residual risk is an error line that quotes a tag value. Accepted for now. Sprint 6.4's real-ffmpeg integration tests should include a tagged corrupt file and assert the tag text never appears in `detail`.
+- **Integration tests run in the image as the host uid, not the image's `node` user (LOW — Sr Dev).** Source: Sprint 6.4 `/wrap-sprint`.
+  - `integration-in-image.sh` runs `docker run --user $(id -u)` so Vitest can write its cache into the mounted checkout. Production runs as `node`, so a permissions-dependent ffmpeg behaviour, such as an unwritable work dir, would not be caught.
+  - Fix if it ever matters: copy the checkout into a writable path inside the container instead of mounting it.
+- **`ci-integration` is visible but not a required check (LOW — DevOps, accepted in D51).** Source: Sprint 6.4 `/wrap-sprint`.
+  - A path-filtered required check would block unrelated PRs, so a red integration run does not block merge by itself. The deploy workflow's pre-push gate is the hard guarantee.
+  - Upgrade path if wanted: an always-run job that path-filters internally (e.g. `dorny/paths-filter`) and reports success when skipped, made required.
+- **Owner can't run the integration tier locally (LOW — Support).** Source: Sprint 6.4 `/wrap-sprint`.
+  - The suite needs ffmpeg, or Docker for the in-image run, and neither is on the dev machine today. Locally it skips with a clear message, and CI runs it.
+  - Optional: install ffmpeg (e.g. `winget install ffmpeg`) to run `pnpm test:integration` directly, or Docker Desktop for the exact-image run.
+- **Two new dev-only Dependabot alerts on `develop` (MODERATE — the recurring override routine).** Source: Sprint 6.4 (seen on push, 2026-12-01).
+  - **Critical:** `cross-spawn` (Windows batch-file command injection; fixed in 7.1.0).
+  - **Moderate:** `glob` (`ignore` patterns lack the brace-expansion limit; fixed in 14.0.6).
+  - Both are `scope=development` in `pnpm-lock.yaml`, so nothing deployed is affected. Clear them with the Sprint 6.0.1 refresh-then-override drill. Candidate for Sprint 6.5.

@@ -97,8 +97,12 @@ export const INPUT_EXTENSIONS = ['mp3', 'wav', 'm4a', 'flac', 'ogg', 'opus'] as 
 
 /** Ids used in local paths / keys: opaque, no separators — guards against path traversal. */
 const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
-/** D8 blob names are flat (no `/`), slug/timestamp/shortid chars only. */
-const SAFE_BLOB_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/;
+/**
+ * D8 blob names are flat (no `/`), slug/timestamp/shortid chars only. A leading `_` is allowed so
+ * D28's operator verification artifacts (`_test-*`) can run end to end through the transcoder
+ * (Sprint 6.4); a leading `.` or `-` is not. `..` is rejected separately below.
+ */
+const SAFE_BLOB_NAME = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,199}$/;
 
 /** Validate a raw blob name and return its lowercase extension, or null if unusable. */
 export function rawExtension(rawBlobName: string): string | null {

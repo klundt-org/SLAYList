@@ -54,7 +54,7 @@ Goal: one command runs frontend + API locally; the transcoder is runnable/testab
 pnpm install            # installs deps for all workspaces; generates pnpm-lock.yaml on first run
 pnpm dev                # three-process dev stack (storage + api + web), concurrently. Browse http://localhost:5193
 pnpm run typecheck      # tsc --noEmit across all workspaces
-pnpm test               # vitest across workspaces with tests
+pnpm test               # UNIT tier across workspaces (integration: pnpm test:integration — see Testing)
 pnpm build              # production builds (frontend → frontend/dist/, api → api/dist/)
 ```
 
@@ -160,11 +160,34 @@ If you find a violation, treat the affected value as compromised (rotate the sec
 
 Node **22 LTS** is pinned across the whole repo (frontend, API, transcoder). The API runtime is the binding constraint — Static Web Apps' managed-functions API supports `node:22` as GA (verified 2026-05-24, see `docs/VERSIONS.md`). Frontend and transcoder follow the API for consistency. Do not split versions across packages.
 
-## Testing (D23)
+## Testing (D23, D51)
 
-Framework: **Vitest**, pinned from Sprint 0.2. Tests are co-located (`*.test.ts` next to the source) unless a package explicitly diverges. `npm test` at the root runs across all workspaces.
+Framework: **Vitest**, pinned from Sprint 0.2. Tests sit next to the source they test. The CI unit gate has been **hard** since Sprint 4.1 (a failing test blocks merge to `develop`); the Epic 0–3 soft-mode era is history (D23).
 
-CI gate is **soft** during Epics 0–3 (scaffolding) — tests run on every push and the result shows red/green in the Actions log and PR check, but a failure does **not** block merge. From **Sprint 4.1 onward** the gate is **hard** — failing tests block merge to `develop`. The flip is an explicit Sprint 4.1 acceptance criterion, not relying on memory; the soft-mode breadcrumb is a comment in the Epic 2 workflow file that Sprint 4.1 removes.
+### The three tiers (D51, Sprint 6.4)
+
+| Tier | What it is | File / command | When it runs |
+|---|---|---|---|
+| **Unit** | Pure logic; every I/O boundary (storage, ffmpeg, fetch, MSAL) is faked. Milliseconds. | `*.test.ts(x)` · `pnpm test` | Every change, locally and on every PR (`ci.yml` `unit-tests`, required check) |
+| **Integration** | Real dependencies, **no cloud**: real ffmpeg inside the built image; Azurite for blob/table/queue when a suite needs it. Seconds to minutes. | `*.int.test.ts` · `pnpm test:integration` (or `pnpm --filter <pkg> test:integration`) | Only when the paths it covers change (`ci-integration.yml`, path-filtered); the transcoder suite is also a hard gate in `deploy-transcoder-dev.yml` before an image is pushed |
+| **Live verification** | Operator-run against **dev** using the runbooks (e.g. the transcoder one-shot). Evidence is recorded at `/wrap-sprint`. | Runbooks in this guide | By hand, when a sprint needs live proof. Never in CI (CI would need write access to live data; D28 means raw test files accumulate) |
+
+**Which tier does a new test belong in?** If it needs a real process, server, emulator or network endpoint, it's integration. Otherwise it's unit. When it's unclear, write the unit test with a fake first; add an integration test only for the *seam* the fake stands in for (e.g. "does real ffmpeg actually exit non-zero on a corrupt file?").
+
+**Keeping the tiers apart:** each package's unit config `exclude`s `*.int.test.*`, and integration suites have their own `vitest.integration.config.ts`. So `pnpm test` never runs the slow tier, and `test:integration` never re-runs units.
+
+**Transcoder integration suite** (`transcoder/src/ffmpeg.int.test.ts`):
+- Uses real ffmpeg/ffprobe.
+- Without them on `PATH` it **skips loudly**, except when `REQUIRE_FFMPEG=1` (CI), where it fails instead.
+- To run it against the exact ffmpeg the image ships (needs Docker):
+
+```bash
+pnpm install && pnpm --filter @slaylist/transcoder build
+docker build -t slaylist-transcoder:it transcoder
+transcoder/scripts/integration-in-image.sh slaylist-transcoder:it
+```
+
+**Operator test artifacts** (live tier) use the D28 `_test-*` prefix. Since Sprint 6.4 the transcoder accepts that prefix, so a `_test-*` raw blob can run through a one-shot end to end. Remove it in the same session (D28 carve-out).
 
 ## CI
 

@@ -19,5 +19,7 @@ export default defineConfig({
     environment: 'node',
     globals: false,
     include: ['src/**/*.test.ts'],
+    // Unit tier only (D51): integration tests (`*.int.test.ts`) run via their own config/script.
+    exclude: ['src/**/*.int.test.ts'],
   },
 });

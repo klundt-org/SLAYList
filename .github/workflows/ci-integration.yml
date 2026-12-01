@@ -1,0 +1,57 @@
+# Copyright (c) 2026 Ray Klundt
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# INTEGRATION tier (Sprint 6.4, D51) — separate from ci.yml's unit gate on purpose:
+#   - Runs ONLY when the paths an integration suite covers change (path filters), so a docs- or
+#     frontend-only change never pays for a Docker build + real ffmpeg.
+#   - Transcoder suite: builds the transcoder image exactly as the deploy does (bundle -> docker
+#     build), then runs `*.int.test.ts` INSIDE it against the real ffmpeg we ship
+#     (transcoder/scripts/integration-in-image.sh). Nothing is pushed; no secrets; no cloud.
+#   - Not a branch-protection REQUIRED check: a required check that is path-filtered never reports
+#     on PRs that don't touch those paths, which would leave them blocked. A red run here is still
+#     visible on the PR, and deploy-transcoder-dev.yml re-runs the same suite as a hard gate before
+#     it pushes an image.
+
+name: ci-integration
+
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - 'transcoder/**'
+      - 'shared/**'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.github/workflows/ci-integration.yml'
+  push:
+    branches: [develop]
+    paths:
+      - 'transcoder/**'
+      - 'shared/**'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.github/workflows/ci-integration.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  transcoder-integration:
+    name: transcoder-integration (real ffmpeg in image)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22       # D18 runtime/CI parity
+      - uses: pnpm/action-setup@v4
+        with:
+          standalone: true       # pnpm 11.3.0 needs Node >= 22.13; the JS action itself runs on Node 20
+      - run: pnpm install --frozen-lockfile
+      - name: Bundle the transcoder (dist/index.mjs)
+        run: pnpm --filter @slaylist/transcoder run build
+      - name: Build the image locally (not pushed)
+        run: docker build -t slaylist-transcoder:it transcoder
+      - name: Integration suite inside the image (real ffmpeg)
+        run: transcoder/scripts/integration-in-image.sh slaylist-transcoder:it
