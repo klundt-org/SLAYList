@@ -97,7 +97,7 @@ Acceptance: image pushed to a registry; dev Container App runs it; manual invoca
   Acceptance: the transcoder integration suite runs inside the **built image**, against real ffmpeg:
   - a corrupt input → `FfmpegError` (non-zero exit);
   - a tiny valid input → `.m4a` with the AAC codec, 160 kbps, and a positive duration;
-  - stderr is sanitized (no filename reaches `detail`).
+  - stderr is sanitized: no filename and no source tag text (use a tagged corrupt file) reaches `detail`.
 
   It runs in the transcoder workflow **before** the image is pushed or deployed.
 - As a developer, I want the existing tests audited.
