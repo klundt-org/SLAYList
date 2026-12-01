@@ -27,13 +27,13 @@ jobs:
     name: unit-tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # setup-node BEFORE pnpm/action-setup: pnpm 11.3.0 requires Node >=22.13, but the runner's
       # default Node is 20, so installing pnpm first fails ERR_PNPM_UNSUPPORTED_ENGINE.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22       # D18 runtime/CI parity
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           standalone: true     # install @pnpm/exe (bundles its own Node). pnpm/action-setup is a JS
                                # action, so it runs under the runner's Node 20 -- too old to install
@@ -51,7 +51,7 @@ jobs:
     name: secret-scan
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0       # full history: gitleaks scans every commit, not just HEAD
       - name: gitleaks (scan full history)

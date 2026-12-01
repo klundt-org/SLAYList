@@ -37,12 +37,12 @@ jobs:
     runs-on: ubuntu-latest
     environment: dev             # OIDC subject -> environment:dev; exposes dev env-scoped secrets only
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # setup-node BEFORE pnpm/action-setup (pnpm 11.3.0 needs Node >=22.13; runner default is 20).
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           standalone: true     # install @pnpm/exe (bundles its own Node). pnpm/action-setup is a JS
                                # action, so it runs under the runner's Node 20 -- too old to install
@@ -81,7 +81,7 @@ jobs:
           pnpm install --prod --node-linker=hoisted --ignore-workspace --no-lockfile
 
       - name: Azure login (OIDC -- no stored secret, D30)
-        uses: azure/login@v2
+        uses: azure/login@v3
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
