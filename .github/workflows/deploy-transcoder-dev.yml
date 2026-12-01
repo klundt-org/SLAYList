@@ -57,7 +57,7 @@ jobs:
           node-version: 22
       - uses: pnpm/action-setup@v6
         with:
-          standalone: true   # pnpm 11.3.0 needs Node >= 22.13; the JS action itself runs on Node 20
+          standalone: true   # bundled pnpm binary; see ci.yml for why (Sprint 6.6)
       - run: pnpm install --frozen-lockfile
       - name: Test the transcoder (+ shared) before building the image
         run: pnpm --filter "@slaylist/transcoder..." run test

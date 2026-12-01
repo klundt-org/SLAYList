@@ -44,9 +44,10 @@ jobs:
           node-version: 22
       - uses: pnpm/action-setup@v6
         with:
-          standalone: true     # install @pnpm/exe (bundles its own Node). pnpm/action-setup is a JS
-                               # action, so it runs under the runner's Node 20 -- too old to install
-                               # pnpm 11.3.0 via the normal self-installer (ERR_PNPM_UNSUPPORTED_ENGINE).
+          standalone: true     # install @pnpm/exe (bundles its own Node), so pnpm never depends on
+                               # the action's runtime. Originally required: action-setup@v4 ran on
+                               # Node 20, too old for pnpm 11's self-installer. Since v5 the action
+                               # runs on Node 24 (Sprint 6.6); kept as the known-good install path.
       - run: pnpm install --frozen-lockfile
       - name: Build frontend + API
         env:
