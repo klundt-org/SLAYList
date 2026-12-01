@@ -86,12 +86,14 @@ The core loop (4→5→6→7) is split into separately-testable layers on purpos
 - ✅ 6.1 ffmpeg transcode logic (raw → AAC/.m4a, write finished, flip record, `failed` on error) — **folds 6.2 + 6.3**. Live-verified on dev 2026-12-01: a real upload became a finished `.m4a` with a `ready` record; a corrupt input became `failed` with `TranscodeFailed` queryable in App Insights; the MI storage path worked (D25); scale-to-zero was restored by the queue scale rule (D4). `/wrap-sprint` found no critical issues; the 5 deferred findings are in BACKLOG Emergent. Epic 6's exit criterion is met, but the epic stays open for 6.4.
 - ⏩ 6.2 Containerize with ffmpeg in image — **folded into 6.1** (owner decision at 6.1 planning)
 - ⏩ 6.3 Build/push image, deploy to dev Container App — **folded into 6.1** (Epic 6 planning decided: fold)
-- ⬜ 6.4 Test strategy: unit vs. integration split **(inserted/emergent at 6.1 wrap)**:
-  - Three documented tiers: unit, integration, live.
-  - Integration runs on separate scripts with CI path filters, so unrelated changes don't run the slow tier.
-  - First integration suite: the transcoder in its built image with real ffmpeg.
-  - Fixes the `_test-*` artifact prefix vs. the transcoder blob-name guard conflict found live on 2026-12-01.
-  - Runs next, before Epic 7.
+- ✅ 6.4 Test strategy: unit vs. integration split **(inserted/emergent at 6.1 wrap)** — D51.
+  - Three tiers: unit (`pnpm test`, the required gate), integration (`*.int.test.ts`, `test:integration`), and live (operator runbooks).
+  - Integration runs in the path-filtered `ci-integration.yml` and as a pre-push gate in `deploy-transcoder-dev.yml`.
+  - The real-ffmpeg transcoder suite runs **inside the built image** and passed 5/5 in CI.
+  - Audit: all 144 existing tests were already unit tests.
+  - The blob-name guard now accepts D28's `_test-*` prefix.
+  - `/wrap-sprint` found no critical issues; deferred items are in BACKLOG.
+  - **Post-merge check:** the deploy workflow's pre-push integration gate must run green on `develop`.
 - **Exit:** hand the container a raw file → finished song + updated record (manual trigger).
 
 ### Epic 7 — Event wiring

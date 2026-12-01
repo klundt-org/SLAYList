@@ -656,6 +656,8 @@ If a real-RG resource fails to materialize from the Bicep, the Bicep is fixed be
   - the timeout kill;
   - full `runTranscode` with real ffmpeg + telemetry: a tagged corrupt file → `failed`, with neither the tag text nor the title-slug blob name reaching emitted telemetry (D32).
 - `transcoder/scripts/integration-in-image.sh` runs the suite in an image by mounting the checkout at the same path, so the image itself carries no test tooling.
+- **Audit of existing tests (Sprint 6.4):** all 144 pre-existing tests are true unit tests. The one that references Azurite (`api/src/songs/repo.test.ts`) only mocks `TableClient`, so nothing needed to move tiers.
+- **Verified:** the transcoder suite passed 5/5 inside the built image in `ci-integration` on the 6.4 PR (2026-12-01; `REQUIRE_FFMPEG=1`, so no test could skip).
 - **D28 alignment:** the transcoder's blob-name guard now accepts a leading `_`, so the `_test-*` operator artifacts can run end to end. A leading `.` or `-`, `/`, and `..` stay rejected.
 
 **Cross-references:** **D23** (Vitest; the unit tier's hard gate), **D27** (codec guard — integration now also proves the encoder behaves), **D28** (operator test artifacts), **D32** (no PII in telemetry — asserted against real ffmpeg output), **D50** (transcoder runtime shape).
