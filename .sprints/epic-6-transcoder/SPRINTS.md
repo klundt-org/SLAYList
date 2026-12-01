@@ -132,6 +132,27 @@ Out of scope: automated **live** tests against dev in CI (CI would need write ac
 
 Out of scope: making `ci-integration` a required check (accepted in D51; the deploy gate is the hard stop).
 
+## Sprint 6.6 — GitHub Actions major bumps  **[Agent]** *(inserted/emergent: the first Dependabot run after 6.5)*
+
+**Why:** the new `dependabot.yml` immediately proposed 7 major action bumps (Dependabot PR #44), including `azure/login` (deploy auth) and `actions/checkout`. The owner doesn't want to enter Epic 7 carrying that debt.
+
+- As the owner, I want every workflow on current action majors, proven working.
+  Acceptance:
+  - Bumps applied, each action's breaking changes reviewed against our usage:
+    - `actions/checkout` v7
+    - `actions/setup-node` v7
+    - `pnpm/action-setup` v6
+    - `azure/login` v3
+    - `docker/setup-buildx-action` v4
+    - `docker/build-push-action` v7
+    - `docker/login-action` v4
+  - Every workflow proven green on the branch:
+    - `ci`, `ci-integration` (PR);
+    - `deploy-dev` (OIDC login + D22 gate checks), `deploy-transcoder-dev` (integration gate, push, digest-pinned revision) and `backup-dev`, all via `workflow_dispatch` against dev.
+  - Comments that depend on an old version are corrected.
+  - The Dependabot commit lands with a maintainer sign-off (D16), and #44 is closed as superseded.
+- Doc correction: DEVELOPER_GUIDE wrongly says Dependabot commits carry no sign-off. Fix it in place.
+
 ---
 ### Reviewer focus (/wrap-sprint)
 - Sr dev (lead): failure paths set `failed` (no stuck `processing`); idempotent if the same job runs twice.

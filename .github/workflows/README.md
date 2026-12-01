@@ -9,4 +9,4 @@ Workflows arrive in later sprints:
 - **Sprint 6.0** — `transcoder-image.yml`: build + push the transcoder container image to the chosen registry, update the dev Container App revision on push to `develop`.
 - **Sprint 9.2** — extends `deploy-dev.yml` to a `main` → prod variant; same gate-config-in-artifact discipline (D22).
 
-All workflows authenticate to Azure via OIDC federation (D30) and pin Node 22 via `actions/setup-node@v4` (D18 — runtime + CI parity).
+All workflows authenticate to Azure via OIDC federation (D30) and pin Node 22 via `actions/setup-node@v7` (D18 — runtime + CI parity).
