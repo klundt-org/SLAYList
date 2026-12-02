@@ -105,6 +105,29 @@ describe('Player (Sprint 8.1)', () => {
     expect((await screen.findByRole('alert')).textContent).toMatch(/Couldn’t play/);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+  it('a link refresh that lands after the listener picked another song is dropped', async () => {
+    let release!: (v: unknown) => void;
+    const late = new Promise((r) => (release = r));
+    let n = 0;
+    const fetchMock = vi.fn((url: string) => {
+      n++;
+      if (n === 2) return late; // the refresh for song_1, held open
+      const body = url.includes('song_2') ? { ...source(9), cacheKey: 'song_2:0x2' } : source(1);
+      return Promise.resolve({ ok: true, status: 200, json: async () => body });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const { rerender } = render(<Player song={song()} />);
+    await waitFor(() => expect(playMock).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      fireEvent.error(audio()); // song_1's link expired: refresh starts
+    });
+    rerender(<Player song={song({ id: 'song_2', title: 'Second' })} />);
+    await waitFor(() => expect(audio().src).toBe(source(9).url));
+    await act(async () => {
+      release({ ok: true, status: 200, json: async () => source(2) });
+    });
+    expect(audio().src).toBe(source(9).url); // still song_2
+  });
 });
 
 describe('SongList Play buttons (Sprint 8.1)', () => {

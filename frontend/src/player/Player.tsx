@@ -43,6 +43,8 @@ export function Player({ song }: { song: Song | null }) {
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
   // One refresh per loaded source: a second error on a fresh link is a real failure.
   const refreshedRef = useRef(false);
+  // The song currently loaded: a late refresh for a song the listener has moved past is dropped.
+  const currentIdRef = useRef<string | null>(null);
 
   async function fetchSource(id: string): Promise<PlaybackSource | { error: string }> {
     const res = await apiFetch(`/api/songs/${encodeURIComponent(id)}/play`);
@@ -70,6 +72,7 @@ export function Player({ song }: { song: Song | null }) {
     if (!song || !audio) return;
     let cancelled = false;
     refreshedRef.current = false;
+    currentIdRef.current = song.id;
     audio.pause();
     setStatus({ kind: 'loading' });
     (async () => {
@@ -94,6 +97,7 @@ export function Player({ song }: { song: Song | null }) {
   async function onAudioError() {
     const audio = audioRef.current;
     if (!song || !audio || status.kind === 'loading') return;
+    const id = song.id;
     if (refreshedRef.current) {
       console.error('Audio element error', { songId: song.id, code: audio.error?.code }); // D32
       setStatus({ kind: 'error', message: messageFor(0) });
@@ -102,10 +106,12 @@ export function Player({ song }: { song: Song | null }) {
     refreshedRef.current = true;
     const resumeAt = audio.currentTime;
     try {
-      const source = await fetchSource(song.id);
+      const source = await fetchSource(id);
+      if (currentIdRef.current !== id) return; // the listener picked another song meanwhile
       if ('error' in source) return setStatus({ kind: 'error', message: source.error });
       await start(audio, source, resumeAt);
     } catch {
+      if (currentIdRef.current !== id) return;
       setStatus({ kind: 'error', message: messageFor(0) });
     }
   }
