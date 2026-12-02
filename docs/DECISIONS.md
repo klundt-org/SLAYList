@@ -734,3 +734,33 @@ The browser plays it straight from Blob Storage: it starts at once, range reques
 - **Live-verified on dev 2026-12-02:** a signed-in family member played a song; anonymous `/play` → 401; the unsigned blob URL is refused by Storage.
 
 **Cross-references:** **D8** (filename is plumbing), **D10** (no CDN; browser caching is the egress lever), **D13** (PWA, Cache API in 8.2), **D20** (library-scoped authz), **D22** (auth invariant), **D25** (connection-string auth on the SWA API), **D32** (no PII in logs).
+
+## D53 — Device audio cache: Cache API keyed on `cacheKey`, download once then play locally
+
+**Decision (Sprint 8.2):** the player keeps each song's finished audio on the device, in the browser's **Cache API** (`slaylist-audio-v1`), keyed on the `cacheKey` from `/play` (`songId:etag`, D52).
+- **First play (miss):** `fetch()` the whole file once through the signed link, store it, and play it from a local `blob:` URL.
+- **Replay (hit):** play from the device with no download.
+
+**Why not the HTTP cache:** the signed link (D52) changes on every `/play` call, so the browser's HTTP cache sees a new URL each time and never recognises a replay. A content key that survives link refreshes is the only way replays stay local. This is the primary egress lever (ARCHITECTURE "Caching / cost", D10).
+
+**Guards and freshness:**
+- **Every play still asks `/play` first.** That keeps auth, role, library scope (D20) and `ready` on every play (D22/D52). A cached copy is never played without a fresh yes from the API.
+- **Deactivation:** a 404 from `/play` drops that song from the device (`forgetSong`), so a deactivated song stops playing and doesn't linger.
+- **Re-transcode:** new audio has a new etag, so a new `cacheKey`. Storing it deletes the song's old copy, which leaves one copy per song and nothing stale forever.
+- **Never blocks playback:** with no Cache API, a CORS or network failure, or a full device, the player streams the signed link exactly as in 8.1.
+- **Bump the cache name** (`-v2`) to drop every cached song at once, for example after an output-format change (D9).
+
+**CORS (infra):** a `fetch()` to Blob Storage needs a CORS rule, unlike `<audio src>`. The Bicep storage module gains `playbackCorsOrigins` (`main.bicep` passes the SWA's own https origin). The rule allows `GET`/`HEAD` from that origin only and exposes `content-length`/`content-type`/`etag`. **CORS is not access control.** The `finished` container stays private and every request still needs a valid signed link. A custom domain bound to the SWA later (Epic 9) must be added to the origin list.
+
+**Trade-off accepted:** a first play waits for the whole file before starting (about 3–6 MB at 160 kbps, a second or two on Wi-Fi or 4G) instead of streaming at once. Streaming *and* caching would download the song twice on first play, which works against the egress goal. Kids replay songs a lot, so instant replays win.
+
+**Rejected:**
+- *Stable URL plus HTTP `Cache-Control`:* needs a non-expiring or per-song stable link, which is the long-lived SAS D52 rejected.
+- *Service Worker now:* the Cache API works from the page. A service worker (offline, background download) belongs with the PWA work (D13, Sprint 8.3 or later), and it can reuse this same cache and keys.
+- *Stream and cache in parallel:* doubles first-play egress.
+
+**Deferred (BACKLOG):** a cap on total cached audio (LRU eviction). The browser's own storage quota is the backstop at family scale.
+
+**Implementation:** `frontend/src/player/audioCache.ts` (`localAudioUrl`, `forgetSong`); `Player.tsx` uses it and revokes `blob:` URLs when replaced; `infra/bicep/storage.bicep` CORS rule.
+
+**Cross-references:** **D10** (no CDN; browser caching is the lever), **D13** (PWA), **D20**, **D22**, **D52** (playback contract and `cacheKey`).
