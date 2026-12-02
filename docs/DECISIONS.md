@@ -23,6 +23,14 @@ Considered a single JSON index file in blob storage. Rejected: two writers (API 
 ## D5 — Async transcoding via event chain, not inline
 The upload API does NOT transcode inline (slow, would freeze the UI, hits Function/HTTP limits). Instead: raw file lands → Event Grid → queue → Container App. The queue adds retry-on-failure (failed jobs retry, then dead-letter into the `failed` state) and is the scale-from-zero trigger. Blob storage cannot call compute directly, which is why Event Grid is required (a Function is NOT required as a middleman).
 
+**Implementation note (Sprint 7.1 — first link live, 2026-12-01):**
+- The system-topic subscription `raw-created-to-transcode-queue` sends **only** `Microsoft.Storage.BlobCreated` events whose subject begins with `/blobServices/default/containers/raw-uploads/` to the `transcode-jobs` Storage Queue. Writes to `finished/` and `table-backups/` never enqueue (verified with a negative test).
+- **Delivery auth = the topic's system-assigned MI** (D25's no-key discipline applied to Event Grid), holding **Storage Queue Data Message Sender** (send-only) on the storage **account**. Queue scope was tried first and rejected: Event Grid validates MI delivery against the destination `resourceId` (the account) when the subscription is created, and fails with a queue-scoped assignment.
+- Message TTL is `-1` (never expires), so a job can't vanish and strand a song in `processing`. The consumer's dequeue-count → poison path (D6, Sprint 7.2) is what ends a job.
+- **Message format (the consumer's contract):** the queue message body is a **base64-encoded** Event Grid-schema event (a single object). The blob is identified by `data.url` (`…/raw-uploads/<blob name>`). Live delivery latency was about 60 s.
+- Captured in `infra/bicep/eventgrid.bicep` (D39), applied module-scoped, and drift-check is CLEAN.
+
+
 ## D6 — Storage Queue to start, not Service Bus
 Service Bus is heavier (ordering, topics, richer semantics) and unnecessary at family scale. Storage Queue is simpler and cheaper. Service Bus is a known upgrade path only if outgrown.
 

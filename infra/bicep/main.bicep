@@ -162,6 +162,8 @@ module eventGrid 'eventgrid.bicep' = {
     storageId: storage.outputs.storageId
     lawId: observability.outputs.lawId
     diagEgstName: names.outputs.diagEgstName
+    storageName: storage.outputs.storageName
+    transcodeQueueName: storage.outputs.transcodeQueueName
   }
 }
 

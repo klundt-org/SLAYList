@@ -110,7 +110,8 @@ The core loop (4→5→6→7) is split into separately-testable layers on purpos
 
 ### Epic 7 — Event wiring
 - ✅ 7.0.1 Clean drift baseline **(inserted, pre-Epic-7)**. Applied Sprint 4.4's `table-backups` 30-day prune rule to live dev via a storage-module-only deploy (what-if first; the full `main.bicep` is never deployed, because it would undo the D49 digest). The CD-stamped SWA `provider` is now drift-check noise. **`drift-check.ps1` → CLEAN**, the baseline 7.1/7.2 prove their deltas against. The module-apply procedure is documented in `infra/bicep/README.md`.
-- ⬜ 7.1 Blob-created → Event Grid → queue
+- ✅ 7.1 Blob-created → Event Grid → queue. The subscription (BlobCreated, `raw-uploads/` only → `transcode-jobs`) is delivered with the system topic's MI, which holds the send-only queue role on the account (queue scope fails Event Grid's create-time validation — D5 note). Captured in `eventgrid.bicep` and applied module-scoped; drift-check CLEAN.
+  - **Live-verified 2026-12-01:** a `_test-event-trigger-*` blob produced a message in about 60 s. The body is a base64 Event Grid event (the 7.2 consumer contract). A negative blob in `finished/` produced none. Test message and blobs were removed in the same session (D28).
 - ⬜ 7.2 Container App scales from zero on queue; retry + dead-letter → `failed`
   - *Note from 6.1:* the azure-queue **scale rule + Queue Data Reader RBAC already exist** (landed early in 6.1 to fix an always-on replica — D4 note). 7.2 adds the consumer's dequeue RBAC (Queue Data Message Processor), verifies *wake-from-zero* on a real message, and classifies transient vs. permanent failures (BACKLOG). The one-shot env-var trigger (D50) is retired here.
 - ⬜ 7.3 End-to-end test through the UI

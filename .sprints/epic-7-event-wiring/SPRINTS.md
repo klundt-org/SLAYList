@@ -30,6 +30,8 @@ Acceptance:
 
 Dropping a file in `raw-uploads` results in a queue message (Event Grid subscription validated/handshaked).
 
+> **Done 2026-12-01.** Built as specified: the account-scope RBAC turned out to be *required*, because a queue-scoped assignment fails Event Grid's create-time MI validation. Added: a negative check (a blob in `finished/` doesn't enqueue), and message TTL `-1`. Message format recorded in D5 for 7.2.
+
 ## Sprint 7.2 — Container App scales from zero on queue; retry + dead-letter  **[Both]**
 - As the owner, I want the Container App to wake on a queue message, process, and on repeated failure dead-letter into the `failed` state — and idle back to zero.
 Acceptance: queue message wakes the container from zero; success path completes; failures retry then dead-letter; record reflects `failed`; container returns to zero when idle.
