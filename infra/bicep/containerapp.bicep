@@ -11,8 +11,8 @@
 // Sprint 6.1 replaced the placeholder image with the real transcoder, and added the azure-queue
 // SCALE RULE (+ Storage Queue Data Reader on the work queue, for KEDA to read its length) — without
 // any scale rule KEDA has no trigger and the revision ran pinned at max scale (always-on), breaking
-// D4 scale-to-zero. Epic 7 adds the Event Grid → queue subscription AND the consumer's dequeue RBAC
-// (Storage Queue Data Message Processor).
+// D4 scale-to-zero. The Event Grid → queue subscription landed in Sprint 7.1 (eventgrid.bicep); Sprint 7.2
+// adds the consumer's dequeue RBAC (Storage Queue Data Message Processor).
 
 @description('Azure region (full name).')
 param location string
