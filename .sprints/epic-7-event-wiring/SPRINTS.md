@@ -36,6 +36,12 @@ Dropping a file in `raw-uploads` results in a queue message (Event Grid subscrip
 - As the owner, I want the Container App to wake on a queue message, process, and on repeated failure dead-letter into the `failed` state — and idle back to zero.
 Acceptance: queue message wakes the container from zero; success path completes; failures retry then dead-letter; record reflects `failed`; container returns to zero when idle.
 
+> **Done 2026-12-02.** Each criterion was verified live on dev, except the retry-then-dead-letter sequence, which is unit-tested because a transient storage failure can't be safely induced live. Its poison-queue leg was verified live with an unparseable message. Also folded in:
+> - failure alerts (BACKLOG);
+> - the transient/permanent classification (BACKLOG);
+> - the orphaned-finished-copy decision (accepted; D6 note);
+> - retirement of the D50 one-shot.
+
 ## Sprint 7.3 — End-to-end test through the UI  **[Both]**
 - As the owner, I want a real UI upload to flow all the way to `ready` automatically.
 Acceptance: UI upload → processing → ready with no manual step; a deliberately-bad upload → `failed` visibly.
