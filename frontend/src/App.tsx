@@ -6,6 +6,8 @@ import { AuthenticatedTemplate, UnauthenticatedTemplate, useMsal } from '@azure/
 import { InteractionRequiredAuthError } from '@azure/msal-browser';
 import { loginRequest } from './auth/msalConfig.js';
 import { useApiFetch } from './api/client.js';
+import type { Song } from '@slaylist/shared';
+import { Player } from './player/Player.js';
 import { SongList } from './songs/SongList.js';
 import { UploadForm } from './upload/UploadForm.js';
 
@@ -23,7 +25,7 @@ import { UploadForm } from './upload/UploadForm.js';
  * shell — which holds no family data. Never treat the UI gate as the access control.
  *
  * PII (D32): nothing here logs a name/email; the role string carries no PII. Real mobile-first
- * layout + the player UI are Epic 8.
+ * layout is Sprint 8.3; the player (Sprint 8.1) lives in `player/Player.tsx`.
  */
 
 type HealthState = 'loading' | 'ok' | 'unreachable';
@@ -73,6 +75,7 @@ function SignedInApp() {
   const role = useRole();
   const health = useHealth();
   const [reloadKey, setReloadKey] = useState(0);
+  const [playing, setPlaying] = useState<Song | null>(null);
 
   // 'loading' | 'error' | 'none' are UI states, not real roles (roles are listener/uploader/admin).
   const isRealRole = role !== 'loading' && role !== 'error' && role !== 'none';
@@ -99,7 +102,8 @@ function SignedInApp() {
       {isRealRole && (
         <section className="songs">
           <h2>Songs</h2>
-          <SongList reloadKey={reloadKey} />
+          <Player song={playing} />
+          <SongList reloadKey={reloadKey} onPlay={setPlaying} playingId={playing?.id} />
         </section>
       )}
 

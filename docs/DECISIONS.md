@@ -692,3 +692,43 @@ If a real-RG resource fails to materialize from the Bicep, the Bicep is fixed be
 - `.github/dependabot.yml` proposes base-image digest bumps; each runs `ci-integration` before merge, and the deploy gate re-runs it before push.
 
 **Cross-references:** **D23** (Vitest; the unit tier's hard gate), **D27** (codec guard — integration now also proves the encoder behaves), **D28** (operator test artifacts), **D32** (no PII in telemetry — asserted against real ffmpeg output), **D50** (transcoder runtime shape).
+
+## D52 — Playback: short-lived signed links to the finished blob, behind a swappable `PlaybackSource` contract
+
+**Decision (Sprint 8.1, owner choice):** a client plays a song by asking `GET /api/songs/{id}/play`. The API checks the bearer token and role (any of listener/uploader/admin), reads the record from the **caller's own library** (D20), and requires the song to be `ready`. A `deactivated` song is 404, so deactivated songs stop playing. It then returns a `PlaybackSource`.
+
+Today that is `{ kind: 'signed-url', url, expiresAt, cacheKey, contentType }`. The URL is a **service SAS** for exactly one blob in `finished`:
+- **read-only**, **HTTPS-only**, valid for **60 minutes** (plus a 5-minute clock-skew start);
+- signed with the account key from the API's connection string. SWA managed functions have no Managed Identity, so a user-delegation SAS isn't available (D25).
+
+The browser plays it straight from Blob Storage: it starts at once, range requests make seeking work, and the API never sits in the audio path.
+
+**Owner constraint: don't paint us into a corner.** The mechanism is deliberately swappable:
+- `PlaybackSource` (in `@slaylist/shared`) is a **discriminated union**. The player switches on `kind` and the device cache (Sprint 8.2) keys on `cacheKey`, so neither depends on *how* the bytes arrive.
+- **The documented alternative** is the API streaming the bytes behind the normal bearer token (`GET /api/songs/{id}/audio`). It adds a `kind` (e.g. `'api-stream'`), a server switch in `functions/play.ts`, and one player branch that fetches with the bearer header into a `Blob` URL. Nothing else changes.
+- Switch if a signed link ever proves too loose (links shared outside the family, a need for per-play revocation) or if the platform makes streaming through the API cheap.
+- `cacheKey` = `songId:etag` of the finished blob. It's stable across link refreshes and changes only if the audio itself changes (re-transcode), per the BACKLOG "key on blobPath + etag" note.
+
+**D22 relationship (clarification, not a carve-out):** D22 says nothing is served to the public internet without authentication. A signed link is issued **only** to an authenticated, role-checked, library-scoped caller. The SAS is itself the credential: one file, read-only, about an hour. The `finished` container stays private, so an unsigned or expired URL is refused by Storage. The residual risk is that anyone holding a live link can play that one song until it expires. The owner accepted this for a family app.
+
+**Guards:**
+- The record's `blobPath` must be **this song's** D8 finished name (flat, ending `_<shortid>.m4a|opus`). PATCH lets an uploader edit `blobPath`, so without the check they could point their song at another song's file, or another library's (D20), and get a link to it.
+- The `/play` response is `Cache-Control: no-store`.
+- Logs carry `ownerOid` + `songId` + outcome only: never the URL (bearer-like), the blob name or the title (D32).
+
+**Rejected:**
+- *API proxies the bytes (now):* the owner preferred the instant-start, seekable, API-out-of-the-path option for phones. Kept as the documented switch above.
+- *Public-read `finished` container:* violates D22 outright.
+- *Long-lived or container-wide SAS:* a leaked link would expose every song, indefinitely.
+- *User-delegation SAS:* needs an Entra identity on the API, which SWA managed functions can't have (D25). Revisit if the API ever moves off managed functions.
+
+**Implementation notes (Sprint 8.1):**
+- `api/src/functions/play.ts` and `api/src/songs/finishedStore.ts`; `frontend/src/player/Player.tsx`.
+- The player handles three cases:
+  - an expired link (one re-ask, then resume at the same position);
+  - autoplay blocked after the round-trip (iOS: the song stays loaded and the player says "tap play");
+  - a not-ready or not-found song (plain-words message).
+- Only `ready` rows get a Play button.
+- Playing via `<audio src>` needs no Storage CORS. Sprint 8.2's Cache-API work fetches with `fetch()` and will need a CORS rule for the SWA origin (Bicep, storage module).
+
+**Cross-references:** **D8** (filename is plumbing), **D10** (no CDN; browser caching is the egress lever), **D13** (PWA, Cache API in 8.2), **D20** (library-scoped authz), **D22** (auth invariant), **D25** (connection-string auth on the SWA API), **D32** (no PII in logs).

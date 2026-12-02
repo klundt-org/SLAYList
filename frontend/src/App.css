@@ -97,4 +97,26 @@ body {
   font-size: 0.9rem;
 }
 .upload-ok { color: #1a7f37; }
+
+/* Player (Sprint 8.1) — functional only; the mobile-first design pass is Sprint 8.3. */
+.player {
+  margin: 0.75rem 0;
+}
+.player audio {
+  width: 100%;
+}
+.player-title {
+  margin: 0 0 0.25rem;
+  font-weight: 600;
+}
+.player-note { color: #555; margin: 0.25rem 0; }
+.player-error { color: #cf222e; margin: 0.25rem 0; }
+/* ≥ 44×44 CSS px tap target (WCAG 2.2), matching the footer link. */
+.play-button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+.song-list tr.is-playing td { font-weight: 600; }
 .upload-error { color: #cf222e; }

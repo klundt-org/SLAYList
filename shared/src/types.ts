@@ -130,3 +130,26 @@ export type SongUpdateInput = Partial<
     'title' | 'genre' | 'createdByKid' | 'state' | 'blobPath' | 'format' | 'sizeBytes' | 'durationSec' | 'deactivatedAt'
   >
 >;
+
+/**
+ * Sprint 8.1 — how the client plays a song: the answer to `GET /api/songs/{id}/play` (D52).
+ *
+ * A discriminated union ON PURPOSE, so the delivery mechanism can change without touching the
+ * player or the cache. Today the only variant is `signed-url`: a short-lived, read-only, one-blob
+ * link straight to Blob Storage. The documented alternative (D52) is the API streaming the bytes
+ * behind the normal bearer token. It would be a new `kind` here plus a server switch, with the
+ * player keeping one code path per `kind`.
+ *
+ * `cacheKey` is stable for a given finished file (songId + the blob's etag): the URL changes on every
+ * request, but the key only changes if the audio itself does (re-transcode), so the Sprint 8.2 device
+ * cache keys on it (BACKLOG: "key on blobPath + etag, not songId alone").
+ */
+export type PlaybackSource = {
+  kind: 'signed-url';
+  /** The URL to play. Bearer-like: never log it (D32/D52). */
+  url: string;
+  /** ISO time the URL stops working; the client asks again after this. */
+  expiresAt: string;
+  cacheKey: string;
+  contentType: string;
+};
