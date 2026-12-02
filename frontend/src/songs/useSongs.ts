@@ -7,6 +7,11 @@
  * The API already scopes the list to the caller's library and hides `deactivated` records by
  * default (D20/D45), so the client just renders what it receives. Returns a small state machine:
  * loading -> ready(songs) | error. PII (D32): errors are logged without any song title/owner.
+ *
+ * Sprint 7.3 — while any song is `processing`, the list re-checks itself so `ready`/`failed`
+ * appears with no manual refresh. Back-off 5 s -> 30 s; it stops as soon as nothing is
+ * processing, so an idle library costs zero requests. A failed background re-check keeps the list
+ * already on screen (it just tries again on the next tick) rather than flipping to the error state.
  */
 
 import { useEffect, useState } from 'react';
@@ -19,9 +24,20 @@ export type SongsState =
   | { status: 'error' }
   | { status: 'ready'; songs: Song[] };
 
+/** First re-check delay while something is processing, and the back-off ceiling. */
+export const POLL_MIN_MS = 5_000;
+export const POLL_MAX_MS = 30_000;
+
 export function useSongs(reloadKey = 0): SongsState {
   const apiFetch = useApiFetch();
   const [state, setState] = useState<SongsState>({ status: 'loading' });
+  // Bumped by the processing re-check timer; `poll.n` 0 = a foreground load.
+  const [poll, setPoll] = useState({ n: 0, delay: POLL_MIN_MS });
+
+  // A new upload (reloadKey bump) restarts the back-off at its fastest.
+  useEffect(() => {
+    setPoll({ n: 0, delay: POLL_MIN_MS });
+  }, [reloadKey]);
 
   useEffect(() => {
     let cancelled = false;
@@ -33,17 +49,27 @@ export function useSongs(reloadKey = 0): SongsState {
         if (!cancelled) setState({ status: 'ready', songs: body.songs });
       } catch (err) {
         if (err instanceof InteractionRequiredAuthError) return; // a redirect is in flight
-        if (!cancelled) {
-          setState({ status: 'error' });
-          console.error('Song list fetch failed', err); // D32: no PII in the log
-        }
+        if (cancelled) return;
+        console.error('Song list fetch failed', err); // D32: no PII in the log
+        // Background re-check: keep what's on screen; the next tick retries.
+        setState((prev) => (poll.n > 0 && prev.status === 'ready' ? prev : { status: 'error' }));
       }
     })();
     return () => {
       cancelled = true;
     };
-    // reloadKey bump re-runs the fetch (e.g. after an upload adds a record).
-  }, [apiFetch, reloadKey]);
+    // reloadKey bump re-runs the fetch (e.g. after an upload adds a record); poll.n re-checks.
+  }, [apiFetch, reloadKey, poll.n]);
+
+  const anyProcessing = state.status === 'ready' && state.songs.some((s) => s.state === 'processing');
+  useEffect(() => {
+    if (!anyProcessing) return;
+    const t = setTimeout(
+      () => setPoll((p) => ({ n: p.n + 1, delay: Math.min(Math.round(p.delay * 1.5), POLL_MAX_MS) })),
+      poll.delay,
+    );
+    return () => clearTimeout(t);
+  }, [anyProcessing, state, poll.delay]);
 
   return state;
 }
