@@ -35,6 +35,12 @@ param storageName string
 @description('Transcode work-queue name (from the storage module) — the scale-from-zero trigger (D4/D6).')
 param transcodeQueueName string
 
+@description('Poison (dead-letter) queue name (from the storage module) — D6 hand-rolled DLQ.')
+param poisonQueueName string
+
+@description('Transcode attempts before a job is dead-lettered to the poison queue (D6, Sprint 7.2).')
+param maxAttempts int = 5
+
 @description('Log Analytics workspace name — for CAE log-ingestion key lookup (same RG).')
 param lawName string
 
@@ -157,13 +163,25 @@ resource containerApp 'Microsoft.App/containerApps@2025-01-01' = {
           }
           // Sprint 6.1 — the real transcoder's env. Storage auth is MI + RBAC per D25: only the
           // account NAME is passed (to build the blob/table endpoints); there is NO storage
-          // connection string / key anywhere on this app. The queue name lands with Epic 7.
-          // The manual one-shot trigger (TRANSCODE_ONESHOT_BLOB) is deliberately NOT in Bicep —
-          // it is a transient operator setting applied and removed around a verification run.
+          // connection string / key anywhere on this app. Sprint 7.2 adds the queue consumer's
+          // settings (work + poison queue names, max attempts). Epic 6's manual one-shot trigger
+          // (TRANSCODE_ONESHOT_BLOB) is retired (D50 note) — it was never in Bicep.
           env: [
             {
               name: 'STORAGE_ACCOUNT_NAME'
               value: storageName
+            }
+            {
+              name: 'TRANSCODE_QUEUE_NAME'
+              value: transcodeQueueName
+            }
+            {
+              name: 'TRANSCODE_POISON_QUEUE_NAME'
+              value: poisonQueueName
+            }
+            {
+              name: 'TRANSCODE_MAX_ATTEMPTS'
+              value: string(maxAttempts)
             }
             {
               name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
@@ -221,11 +239,8 @@ resource blobDataContributorAssignment 'Microsoft.Authorization/roleAssignments@
 // Matches the live dev Container App MI (Sprint 1.4): the transcoder updates the Songs
 // table record to `ready` on completion, so it needs table data-plane write access.
 //
-// NOTE (Epic 7 forward question): the transcoder will ALSO need to dequeue/delete messages
-// from the work queue (and write to the poison queue), which requires Storage Queue Data
-// Message Processor. That role is intentionally NOT assigned here because the live dev MI
-// does not have it today — the queue trigger + its RBAC are wired in Epic 7, not captured at
-// Sprint 1.6. Add the queue role to this module when Epic 7 provisions the queue consumer.
+// (The consumer's queue roles — Message Processor on the work queue, Message Sender on the
+// poison queue — are at the end of this module, Sprint 7.2.)
 var tableDataContributorRoleId = subscriptionResourceId(
   'Microsoft.Authorization/roleDefinitions',
   '0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3'
@@ -245,7 +260,7 @@ resource tableDataContributorAssignment 'Microsoft.Authorization/roleAssignments
 // Built-in role ID: 19e7f393-937e-4f77-808e-94535e297925
 // For the KEDA azure-queue scale rule to read the queue length under the app's MI (D25 — no
 // connection string). Read-only and scoped to the one queue (least privilege). The consumer's
-// dequeue/delete rights (Storage Queue Data Message Processor) are still Epic 7.
+// dequeue/delete rights are the Message Processor assignment below (Sprint 7.2).
 var queueDataReaderRoleId = subscriptionResourceId(
   'Microsoft.Authorization/roleDefinitions',
   '19e7f393-937e-4f77-808e-94535e297925'
@@ -256,6 +271,43 @@ resource queueDataReaderAssignment 'Microsoft.Authorization/roleAssignments@2022
   name: guid(transcodeQueueRef.id, containerApp.id, queueDataReaderRoleId)
   properties: {
     roleDefinitionId: queueDataReaderRoleId
+    principalId: containerApp.identity.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+// --- RBAC (Sprint 7.2): the queue CONSUMER, least privilege, each scoped to one queue ---
+// Storage Queue Data Message Processor (8a0f0c08-…): peek / receive / delete on the WORK queue.
+var queueMessageProcessorRoleId = subscriptionResourceId(
+  'Microsoft.Authorization/roleDefinitions',
+  '8a0f0c08-91a1-4084-bc3d-661d67233fed'
+)
+
+resource queueMessageProcessorAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: transcodeQueueRef
+  name: guid(transcodeQueueRef.id, containerApp.id, queueMessageProcessorRoleId)
+  properties: {
+    roleDefinitionId: queueMessageProcessorRoleId
+    principalId: containerApp.identity.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+// Storage Queue Data Message Sender (c6a89b2d-…): add-only on the POISON queue (dead-letter, D6).
+var queueMessageSenderRoleId = subscriptionResourceId(
+  'Microsoft.Authorization/roleDefinitions',
+  'c6a89b2d-59bc-44d0-9896-0f6e12d7b80a'
+)
+
+resource poisonQueueRef 'Microsoft.Storage/storageAccounts/queueServices/queues@2023-05-01' existing = {
+  name: '${storageName}/default/${poisonQueueName}'
+}
+
+resource poisonQueueSenderAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: poisonQueueRef
+  name: guid(poisonQueueRef.id, containerApp.id, queueMessageSenderRoleId)
+  properties: {
+    roleDefinitionId: queueMessageSenderRoleId
     principalId: containerApp.identity.principalId
     principalType: 'ServicePrincipal'
   }

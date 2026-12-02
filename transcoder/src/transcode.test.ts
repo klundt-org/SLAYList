@@ -242,3 +242,37 @@ describe('D32 — no PII in anything emitted', () => {
     }
   });
 });
+
+describe('runTranscode — Sprint 7.2 retry classification (queue mode)', () => {
+  const e503 = () => Object.assign(new Error('busy'), { statusCode: 503, code: 'ServerBusy' });
+
+  it('transient storage failure + retryable: returns retry, does NOT flip the record', async () => {
+    const h = harness({ downloadError: e503() });
+    const r = await runTranscode({ rawBlobName: RAW, retryable: true, mode: 'queue' }, deps(h));
+    expect(r).toMatchObject({ outcome: 'retry', reason: 'download:503:ServerBusy', songId: SONG_ID });
+    expect(h.storage.updates).toEqual([]);
+    expect(emitted(h)).toContain('TranscodeRetrying');
+    expect(emitted(h)).not.toContain('kidname');
+  });
+
+  it('the same transient failure on the LAST attempt (retryable false) flips failed', async () => {
+    const h = harness({ downloadError: e503() });
+    const r = await runTranscode({ rawBlobName: RAW, retryable: false, mode: 'queue' }, deps(h));
+    expect(r).toMatchObject({ outcome: 'failed', reason: 'download:503:ServerBusy' });
+    expect(h.storage.updates).toEqual([{ state: 'failed' }]);
+  });
+
+  it('permanent failure (bad input) flips failed at once even when retryable', async () => {
+    const h = harness({ encodeError: new FfmpegError('ffmpeg-exit-1', 'x') });
+    const r = await runTranscode({ rawBlobName: RAW, retryable: true }, deps(h));
+    expect(r).toMatchObject({ outcome: 'failed', reason: 'encode:ffmpeg-exit-1' });
+    expect(h.storage.updates).toEqual([{ state: 'failed' }]);
+  });
+
+  it('a transient raw-read failure before the record is known is a retry, not an error', async () => {
+    const h = harness();
+    (h.storage.getRawInfo as ReturnType<typeof vi.fn>).mockRejectedValueOnce(e503());
+    const r = await runTranscode({ rawBlobName: RAW, retryable: true }, deps(h));
+    expect(r).toMatchObject({ outcome: 'retry', reason: 'raw-read:503:ServerBusy' });
+  });
+});

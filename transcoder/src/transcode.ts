@@ -21,6 +21,11 @@
  *   - any error after the record was read flips it to `failed` (no stuck `processing`). If even
  *     that flip fails, the reason says so and the record stays `processing` for a retry (Epic 7's
  *     queue retry/dead-letter is the backstop).
+ *   - Sprint 7.2 (queue mode): when `job.retryable` is set and the failure is TRANSIENT
+ *     (`isTransientReason`), the record is NOT flipped — the job returns `retry`, the consumer leaves
+ *     the message on the queue, and it is redelivered after its visibility timeout. Permanent
+ *     failures (bad input) still flip `failed` at once. The consumer clears `retryable` on the last
+ *     allowed attempt, so a persistently-transient failure still ends in `failed` (D6).
  *
  * D28: originals are never deleted — `TranscodeStorage` has no delete operation.
  * D32 mitigation (a): ffmpeg only ever sees `<songId>.<ext>` → `<songId>.m4a` in a songId-named
@@ -31,7 +36,7 @@ import { join } from 'node:path';
 import type { AudioFormat, SongState, SongUpdateInput } from '@slaylist/shared';
 import { OUTPUT_FORMAT } from '@slaylist/shared';
 import { FfmpegError, type Encoder } from './ffmpeg.js';
-import { errorCode } from './errors.js';
+import { errorCode, isTransientReason } from './errors.js';
 import type { Telemetry } from './telemetry.js';
 
 // ---- Contracts --------------------------------------------------------------------------------
@@ -43,6 +48,8 @@ export interface TranscodeJob {
   libraryId?: string;
   /** How the job was started — telemetry only. */
   mode?: string;
+  /** Sprint 7.2: a transient failure may be retried (queue redelivery) instead of flipping `failed`. */
+  retryable?: boolean;
 }
 
 export interface RawBlobInfo {
@@ -88,7 +95,8 @@ export type TranscodeResult =
   | { outcome: 'ready'; songId: string; libraryId: string; blobPath: string; sizeBytes: number; durationSec: number }
   | { outcome: 'failed'; songId: string; libraryId: string; reason: string }
   | { outcome: 'skipped'; reason: string; songId?: string; libraryId?: string }
-  | { outcome: 'error'; reason: string; songId?: string; libraryId?: string };
+  | { outcome: 'error'; reason: string; songId?: string; libraryId?: string }
+  | { outcome: 'retry'; reason: string; songId?: string; libraryId?: string };
 
 // ---- Pure helpers -----------------------------------------------------------------------------
 
@@ -154,7 +162,12 @@ export async function runTranscode(job: TranscodeJob, deps: TranscodeDeps): Prom
     await telemetry.event('TranscodeSkipped', { songId, libraryId, reason, mode });
     return { outcome: 'skipped', reason, songId, libraryId };
   };
+  const retry = async (reason: string, songId?: string, libraryId?: string): Promise<TranscodeResult> => {
+    await telemetry.event('TranscodeRetrying', { songId, libraryId, reason, mode });
+    return { outcome: 'retry', reason, songId, libraryId };
+  };
   const error = async (reason: string, songId?: string, libraryId?: string): Promise<TranscodeResult> => {
+    if (job.retryable && isTransientReason(reason)) return retry(reason, songId, libraryId);
     await telemetry.event('TranscodeFailed', { songId, libraryId, reason, mode });
     return { outcome: 'error', reason, songId, libraryId };
   };
@@ -222,6 +235,8 @@ export async function runTranscode(job: TranscodeJob, deps: TranscodeDeps): Prom
   } catch (err) {
     const se = err instanceof StageError ? err : new StageError(`unexpected:${errorCode(err)}`);
     let reason = se.reason;
+    // Transient + retries left: leave the record in `processing` and let the queue redeliver.
+    if (job.retryable && isTransientReason(reason)) return retry(reason, songId, libraryId);
     // Flip to `failed` so nothing is stranded in `processing` — conditional on the state we read.
     try {
       const r = await storage.updateRecord(libraryId, songId, { state: 'failed' }, record.etag);

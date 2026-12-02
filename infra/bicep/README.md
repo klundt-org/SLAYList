@@ -11,13 +11,16 @@ Bicep templates that capture the dev landing zone (Epic 1) and will redeploy as 
 ```
 infra/bicep/
 ├── README.md           ← this file
-├── main.bicep          ← orchestrator — deploy this; takes env/region/workload/app/notificationEmail
+├── main.bicep          ← orchestrator: what-if / first build of an env; takes env/region/workload/app/notificationEmail
+│                         (a LIVE env is changed module-by-module — see "Applying a change" below)
 ├── naming.bicep        ← name-generator; single source of truth for the CAF naming pattern
 ├── observability.bicep ← LAW + App Insights + budget alert
 ├── swa.bicep           ← Static Web App (Free tier, repo-decoupled per D22 safeguard)
 ├── storage.bicep       ← Storage account + 3 containers + Songs table + 2 queues + 3 diagnostic settings
-├── containerapp.bicep  ← CAE + Container App + system-assigned MI + 2 storage RBAC roles
-├── eventgrid.bicep     ← Event Grid system topic + system-assigned MI + diagnostic setting
+├── containerapp.bicep  ← CAE + Container App (queue consumer env, KEDA queue scale rule) + system MI +
+│                         blob/table roles + queue roles (Reader, Processor on work; Sender on poison)
+├── eventgrid.bicep     ← Event Grid system topic + MI + diag setting + BlobCreated(raw-uploads)→queue subscription
+├── alerts.bicep        ← action group + transcode-failure log alert + Event Grid dropped-event alert (7.2)
 ├── drift-check.ps1     ← read-only drift detector (what-if vs live, noise-filtered → CLEAN/DRIFT)
 └── drift-check.bat     ← wrapper that runs the .ps1 with -ExecutionPolicy Bypass (no policy change)
 ```

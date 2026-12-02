@@ -261,6 +261,7 @@ output storageName string = storage.name
 output blobEndpoint string = storage.properties.primaryEndpoints.blob
 output queueEndpoint string = storage.properties.primaryEndpoints.queue
 output transcodeQueueName string = transcodeQueue.name
+output poisonQueueName string = transcodePoisonQueue.name
 output tableEndpoint string = storage.properties.primaryEndpoints.table
 // Sensitive: account key NOT output. Retrieve post-deploy via:
 //   az storage account keys list -n <name> -g <rg>

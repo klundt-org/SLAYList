@@ -170,7 +170,7 @@ Framework: **Vitest**, pinned from Sprint 0.2. Tests sit next to the source they
 |---|---|---|---|
 | **Unit** | Pure logic; every I/O boundary (storage, ffmpeg, fetch, MSAL) is faked. Milliseconds. | `*.test.ts(x)` · `pnpm test` | Every change, locally and on every PR (`ci.yml` `unit-tests`, required check) |
 | **Integration** | Real dependencies, **no cloud**: real ffmpeg inside the built image; Azurite for blob/table/queue when a suite needs it. Seconds to minutes. | `*.int.test.ts` · `pnpm test:integration` (or `pnpm --filter <pkg> test:integration`) | Only when the paths it covers change (`ci-integration.yml`, path-filtered); the transcoder suite is also a hard gate in `deploy-transcoder-dev.yml` before an image is pushed |
-| **Live verification** | Operator-run against **dev** using the runbooks (e.g. the transcoder one-shot). Evidence is recorded at `/wrap-sprint`. | Runbooks in this guide | By hand, when a sprint needs live proof. Never in CI (CI would need write access to live data; D28 means raw test files accumulate) |
+| **Live verification** | Operator-run against **dev** using the runbooks (e.g. the transcoder queue re-drive). Evidence is recorded at `/wrap-sprint`. | Runbooks in this guide | By hand, when a sprint needs live proof. Never in CI (CI would need write access to live data; D28 means raw test files accumulate) |
 
 **Which tier does a new test belong in?** If it needs a real process, server, emulator or network endpoint, it's integration. Otherwise it's unit. When it's unclear, write the unit test with a fake first; add an integration test only for the *seam* the fake stands in for (e.g. "does real ffmpeg actually exit non-zero on a corrupt file?").
 
@@ -238,24 +238,49 @@ customEvents
 | order by timestamp desc
 ```
 
-A `reason` ending in `;failed-flip:<code>` means the record could **not** be set to `failed` and is still `processing` — fix it by hand (or re-run the one-shot below).
+A `reason` ending in `;failed-flip:<code>` means the record could **not** be set to `failed` and is still `processing` — fix it by hand (or re-drive it — see "Transcoder queue operations" below).
 
-## Transcoder manual one-shot (until Epic 7 wires the queue)
+## Transcoder queue operations (Sprint 7.2)
 
-Until Epic 7, nothing triggers the transcoder automatically: an upload sits in `processing` until an operator runs a one-shot (D50). The app scales to zero on an empty queue (D4 note), so the one-shot must also hold a replica up:
+Since Sprint 7.2 every upload is transcoded automatically through the D5 chain. The raw blob triggers Event Grid, which puts a message on `transcode-jobs`. KEDA wakes the Container App from zero, and the consumer transcodes the job. The app scales back to zero about 5 minutes after the queue empties.
 
-```powershell
-# 1. Capture the raw blob name into a variable — do NOT print it (it embeds the title slug, D32).
-$blob = az storage blob list --account-name <storage-account> --auth-mode key -c raw-uploads --include m --query "[?metadata.songid=='<songId>'].name | [0]" -o tsv
-# 2. Point the app at it and hold one replica.
-az containerapp update -n <container-app> -g <resource-group> --set-env-vars "TRANSCODE_ONESHOT_BLOB=$blob" --min-replicas 1 -o none
-# 3. Watch for TranscodeSucceeded / TranscodeFailed / TranscodeSkipped (console or the KQL above).
-az containerapp logs show -n <container-app> -g <resource-group> --type console --tail 20
-# 4. ALWAYS revert — leaving min-replicas 1 is an always-on replica (cost), and the env var is not in Bicep (drift).
-az containerapp update -n <container-app> -g <resource-group> --remove-env-vars TRANSCODE_ONESHOT_BLOB --min-replicas 0 -o none
+**What happens on failure (D6):**
+
+| Failure | Result |
+|---|---|
+| Bad input (ffmpeg/ffprobe reject it, or storage returns 404 / another definitive 4xx) | Record → `failed` at once; message deleted |
+| Transient (5xx, throttling, network, MI token) | Message left for redelivery after its visibility timeout (ffmpeg ceiling + 5 min); record stays `processing`. The last allowed attempt (`TRANSCODE_MAX_ATTEMPTS`, default 5) flips `failed` and moves the message to `transcode-jobs-poison` |
+| Message over the max attempts (the process kept dying mid-job), or unparseable | Moved to the poison queue; record flipped `failed` if still `processing` |
+
+Every move to the poison queue emits `TranscodeDeadLettered`. Poison messages never expire, so they wait for an operator.
+
+**Alerts** (`infra/bicep/alerts.bicep`) email the operator when:
+- a `TranscodeFailed` or `TranscodeDeadLettered` event appears (15-min window);
+- Event Grid drops an event, i.e. an upload that would never reach the queue.
+
+`TranscodeRetrying` is not alerted; retries are expected.
+
+```kusto
+// Dead-lettered and retrying jobs, newest first (attempt = the queue's dequeue count)
+customEvents
+| where name in ("TranscodeDeadLettered", "TranscodeRetrying")
+| project timestamp, name, songId = tostring(customDimensions.songId),
+          reason = tostring(customDimensions.reason), attempt = toint(customMeasurements.attempt)
+| order by timestamp desc
 ```
 
-Re-running a one-shot against a song that is already `ready` is safe — it logs `TranscodeSkipped` (`not-processing:ready`). For a pre-6.1 upload whose blob lacks `libraryid` metadata, also set `TRANSCODE_ONESHOT_LIBRARY_ID=slaylist-home`.
+**Re-drive a song** (e.g. after fixing whatever made it fail). Set the record back to `processing`, then put the original Event Grid message back on the work queue. The job is idempotent, so re-driving a `ready` song is a harmless `TranscodeSkipped`.
+
+```powershell
+# 1. Poisoned messages keep the original body. Peek it into a variable; don't print it (the blob URL embeds the title slug, D32).
+$msg = az storage message peek -q transcode-jobs-poison --account-name <storage-account> --account-key <key> --query "[0].content" -o tsv
+# 2. Reset the record (only if it is `failed`), then re-queue the same body.
+az storage entity merge --account-name <storage-account> --account-key <key> -t Songs -e PartitionKey=slaylist-home RowKey=<songId> state=processing
+az storage message put -q transcode-jobs --account-name <storage-account> --account-key <key> --content $msg
+# 3. Remove the old copy from the poison queue (az storage message get + delete with its pop receipt).
+```
+
+> *Historical (Epic 6, retired in Sprint 7.2):* before the queue existed, an operator transcoded a song with a manual **one-shot**. They set `TRANSCODE_ONESHOT_BLOB=<raw blob>` plus `--min-replicas 1`, then reverted both (D50). That code path is removed. The re-drive above replaces it.
 
 ## Shared-type deploy order (frontend/API vs. transcoder)
 
