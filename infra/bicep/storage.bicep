@@ -30,6 +30,9 @@ param diagBlobName string
 param diagTableName string
 param diagQueueName string
 
+@description('Origins allowed to fetch() finished audio for the device cache (Sprint 8.2, D53), i.e. the app https origin(s). Empty = no CORS rule.')
+param playbackCorsOrigins array = []
+
 // --- Storage account ---
 resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
   name: storageName
@@ -69,6 +72,20 @@ resource blobService 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01'
       days: 30
     }
     isVersioningEnabled: true
+    // Sprint 8.2 (D53): the player fetch()es a song through its signed link to keep it on the
+    // device. Read-only methods from the app's own origin only. CORS is not access control: the
+    // container stays private and every request still needs a valid signed link (D22/D52).
+    cors: {
+      corsRules: empty(playbackCorsOrigins) ? [] : [
+        {
+          allowedOrigins: playbackCorsOrigins
+          allowedMethods: ['GET', 'HEAD']
+          allowedHeaders: ['range']
+          exposedHeaders: ['content-length', 'content-type', 'etag']
+          maxAgeInSeconds: 3600
+        }
+      ]
+    }
     // changeFeed deliberately not set — dev never enabled it; leaving it unmanaged keeps
     // the what-if diff against dev clean.
   }

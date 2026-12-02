@@ -131,6 +131,9 @@ module storage 'storage.bicep' = {
     diagBlobName: names.outputs.diagBlobName
     diagTableName: names.outputs.diagTableName
     diagQueueName: names.outputs.diagQueueName
+    // Sprint 8.2 (D53): the app's own origin may fetch() finished audio for the device cache.
+    // Add a custom domain here if one is ever bound to the SWA (prod, Epic 9).
+    playbackCorsOrigins: ['https://${swa.outputs.swaDefaultHostname}']
   }
 }
 

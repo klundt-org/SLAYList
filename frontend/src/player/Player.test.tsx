@@ -11,6 +11,9 @@ const msal = vi.hoisted(() => ({
   accounts: [{ homeAccountId: 'a1', username: 'listener@example.com' }],
 }));
 vi.mock('@azure/msal-react', () => ({ useMsal: () => msal }));
+// The device cache is unit-tested in audioCache.test.ts; here it defaults to "not available".
+const cacheMock = vi.hoisted(() => ({ localAudioUrl: vi.fn(), forgetSong: vi.fn() }));
+vi.mock('./audioCache.js', () => cacheMock);
 
 const { Player } = await import('./Player.js');
 const { SongList } = await import('../songs/SongList.js');
@@ -49,6 +52,8 @@ function stubFetch(responses: Array<{ status: number; body?: unknown }>) {
 const audio = () => document.querySelector('audio') as HTMLAudioElement;
 
 beforeEach(() => {
+  cacheMock.localAudioUrl.mockReset().mockResolvedValue(null);
+  cacheMock.forgetSong.mockReset().mockResolvedValue(undefined);
   playMock = vi.fn(async () => undefined);
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(playMock as never);
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined);
@@ -73,6 +78,24 @@ describe('Player (Sprint 8.1)', () => {
     stubFetch([{ status: 409, body: { error: 'song is not ready to play' } }]);
     render(<Player song={song()} />);
     expect((await screen.findByRole('alert')).textContent).toMatch(/isn’t ready/);
+    expect(playMock).not.toHaveBeenCalled();
+  });
+
+  it('plays from the device copy when there is one (Sprint 8.2)', async () => {
+    vi.stubGlobal('URL', Object.assign(URL, { revokeObjectURL: vi.fn() }));
+    cacheMock.localAudioUrl.mockResolvedValue({ url: 'blob:http://localhost/abc', fromCache: true });
+    stubFetch([{ status: 200, body: source() }]);
+    render(<Player song={song()} />);
+    await waitFor(() => expect(playMock).toHaveBeenCalled());
+    expect(audio().src).toBe('blob:http://localhost/abc');
+    expect(cacheMock.localAudioUrl).toHaveBeenCalledWith(expect.objectContaining({ cacheKey: 'song_1:0x1' }));
+  });
+
+  it('a deactivated song (404) does not play and is dropped from the device', async () => {
+    stubFetch([{ status: 404, body: { error: 'not found' } }]);
+    render(<Player song={song()} />);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/isn’t available/);
+    expect(cacheMock.forgetSong).toHaveBeenCalledWith('song_1');
     expect(playMock).not.toHaveBeenCalled();
   });
 

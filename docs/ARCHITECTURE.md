@@ -114,7 +114,7 @@ Making the library the partition is deliberate: library-scoping (D20) becomes **
 
 ## Caching / cost
 
-- Browser caches finished audio (proper cache headers) → repeat plays don't re-hit Azure egress. This is the primary cost lever.
+- The device keeps finished audio so repeat plays don't re-hit Azure egress. This is the primary cost lever. *(Sprint 8.2, D53: the signed link changes on every play, so the HTTP cache can't recognise a replay. The app stores each song in the browser's Cache API under its `cacheKey` (`songId:etag`) instead. Every play still asks `/play` first, so auth and deactivation are enforced.)*
 - No CDN now (family scale doesn't need it; it's the listener-scale upgrade).
 - Budget alert turned on in Epic 1 — free insurance against surprises.
 

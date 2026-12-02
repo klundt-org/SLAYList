@@ -14,6 +14,9 @@
  * - A browser that blocks autoplay after the network round-trip (iOS Safari can) leaves the song
  *   loaded with its controls visible, so one more tap starts it.
  *
+ * - Sprint 8.2 (D53): the audio itself is kept on the device under the song's `cacheKey`, so a
+ *   replay plays from memory with no download. If caching isn't possible it streams the link as before.
+ *
  * PII (D32): the console only ever gets the songId and the error kind, never the title or the URL.
  * Real mobile-first styling is Sprint 8.3.
  */
@@ -21,6 +24,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PlaybackSource, Song } from '@slaylist/shared';
 import { useApiFetch } from '../api/client.js';
+import { forgetSong, localAudioUrl } from './audioCache.js';
 
 type Status =
   | { kind: 'idle' }
@@ -45,18 +49,36 @@ export function Player({ song }: { song: Song | null }) {
   const refreshedRef = useRef(false);
   // The song currently loaded: a late refresh for a song the listener has moved past is dropped.
   const currentIdRef = useRef<string | null>(null);
+  // The `blob:` URL the element is playing from, revoked when replaced so memory is freed.
+  const objectUrlRef = useRef<string | null>(null);
+
+  function setObjectUrl(url: string | null) {
+    if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
+    objectUrlRef.current = url;
+  }
+  useEffect(() => () => setObjectUrl(null), []);
 
   async function fetchSource(id: string): Promise<PlaybackSource | { error: string }> {
     const res = await apiFetch(`/api/songs/${encodeURIComponent(id)}/play`);
-    if (!res.ok) return { error: messageFor(res.status) };
+    if (!res.ok) {
+      if (res.status === 404) void forgetSong(id); // deactivated or gone: don't keep it on the device
+      return { error: messageFor(res.status) };
+    }
     return (await res.json()) as PlaybackSource;
   }
 
-  async function start(audio: HTMLAudioElement, source: PlaybackSource, resumeAt = 0) {
+  async function start(audio: HTMLAudioElement, source: PlaybackSource, id: string, resumeAt = 0) {
     switch (source.kind) {
-      case 'signed-url':
-        audio.src = source.url;
+      case 'signed-url': {
+        const local = await localAudioUrl(source);
+        if (currentIdRef.current !== id) {
+          if (local) URL.revokeObjectURL(local.url); // the listener moved on while it downloaded
+          return;
+        }
+        setObjectUrl(local?.url ?? null);
+        audio.src = local?.url ?? source.url;
         break;
+      }
     }
     if (resumeAt > 0) audio.currentTime = resumeAt;
     try {
@@ -80,7 +102,7 @@ export function Player({ song }: { song: Song | null }) {
         const source = await fetchSource(song.id);
         if (cancelled) return;
         if ('error' in source) return setStatus({ kind: 'error', message: source.error });
-        await start(audio, source);
+        await start(audio, source, song.id);
       } catch (err) {
         if (cancelled) return;
         console.error('Playback request failed', { songId: song.id, name: (err as Error)?.name }); // D32
@@ -109,7 +131,7 @@ export function Player({ song }: { song: Song | null }) {
       const source = await fetchSource(id);
       if (currentIdRef.current !== id) return; // the listener picked another song meanwhile
       if ('error' in source) return setStatus({ kind: 'error', message: source.error });
-      await start(audio, source, resumeAt);
+      await start(audio, source, id, resumeAt);
     } catch {
       if (currentIdRef.current !== id) return;
       setStatus({ kind: 'error', message: messageFor(0) });
