@@ -128,7 +128,7 @@ The core loop (4→5→6→7) is split into separately-testable layers on purpos
 - **Exit:** upload via UI → processing → ready automatically.
 
 ### Epic 8 — Playback & listener experience
-- ⬜ 8.1 Audio player + serve-from-finished-blob
+- ✅ 8.1 Audio player + serve-from-finished-blob. `GET /api/songs/{id}/play` returns a swappable `PlaybackSource` (today a 60-minute, read-only, one-blob signed link, D52); only `ready` rows get ▶. **Live-verified on dev 2026-12-02:** a signed-in family member played a song; anonymous `/play` → 401; the unsigned blob URL is refused by Storage. **Note for 8.2:** `fetch()` into the Cache API needs a Storage CORS rule (Bicep storage module); key the cache on `cacheKey`.
 - ⬜ 8.2 Browser/Cache-API local caching (egress saver + PWA groundwork)
 - ⬜ 8.3 Mobile-first polish
 - **Exit:** kids log in and play their songs on a phone.

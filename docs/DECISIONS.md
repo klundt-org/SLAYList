@@ -730,5 +730,7 @@ The browser plays it straight from Blob Storage: it starts at once, range reques
   - a not-ready or not-found song (plain-words message).
 - Only `ready` rows get a Play button.
 - Playing via `<audio src>` needs no Storage CORS. Sprint 8.2's Cache-API work fetches with `fetch()` and will need a CORS rule for the SWA origin (Bicep, storage module).
+- **Deactivation is not instant for a link already issued.** A deactivated song gets no *new* link (404), but a link handed out just before can still play that one file until it expires, so for at most about an hour. The owner accepts this. If instant revocation is ever needed, that is the trigger for the `'api-stream'` switch above. (Rotating the storage key also kills every outstanding link, as an emergency lever.)
+- **Live-verified on dev 2026-12-02:** a signed-in family member played a song; anonymous `/play` → 401; the unsigned blob URL is refused by Storage.
 
 **Cross-references:** **D8** (filename is plumbing), **D10** (no CDN; browser caching is the egress lever), **D13** (PWA, Cache API in 8.2), **D20** (library-scoped authz), **D22** (auth invariant), **D25** (connection-string auth on the SWA API), **D32** (no PII in logs).
