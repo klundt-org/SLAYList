@@ -149,6 +149,7 @@ module containerApp 'containerapp.bicep' = {
     maxReplicas: maxReplicas
     storageName: storage.outputs.storageName
     transcodeQueueName: storage.outputs.transcodeQueueName
+    poisonQueueName: storage.outputs.poisonQueueName
   }
 }
 
@@ -164,6 +165,19 @@ module eventGrid 'eventgrid.bicep' = {
     diagEgstName: names.outputs.diagEgstName
     storageName: storage.outputs.storageName
     transcodeQueueName: storage.outputs.transcodeQueueName
+  }
+}
+
+// --- Alerts (Sprint 7.2): transcode failures / dead-letters + Event Grid dropped events ---
+module alerts 'alerts.bicep' = {
+  name: 'alerts'
+  params: {
+    location: location
+    tags: tags
+    env: env
+    notificationEmail: notificationEmail
+    appInsightsName: observability.outputs.appInsightsName
+    egstName: eventGrid.outputs.egstName
   }
 }
 

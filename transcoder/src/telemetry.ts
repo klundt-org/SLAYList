@@ -25,7 +25,10 @@ export type TelemetryEventName =
   | 'TranscodeStarted'
   | 'TranscodeSucceeded'
   | 'TranscodeFailed'
-  | 'TranscodeSkipped';
+  | 'TranscodeSkipped'
+  // Sprint 7.2 (queue consumer)
+  | 'TranscodeRetrying'
+  | 'TranscodeDeadLettered';
 
 /** The closed allowlist of properties an event may carry. None of these may ever hold PII (D32). */
 export interface TelemetryProps {
@@ -37,7 +40,7 @@ export interface TelemetryProps {
   reason?: string;
   /** Sanitized ffmpeg stderr tail (songId-named paths only — D32 mitigation (a)). */
   detail?: string;
-  /** How the job was started (`oneshot` today; `queue` from Epic 7). */
+  /** How the job was started (`queue` since Sprint 7.2; `oneshot` was Epic 6's manual trigger). */
   mode?: string;
   /** Container App revision name (Azure-injected). */
   revision?: string;
@@ -56,7 +59,7 @@ const ALLOWED_KEYS: readonly (keyof TelemetryProps)[] = [
 ];
 
 /** Numeric measurements (sizes, durations, timings) — numbers only, never strings. */
-export type TelemetryMeasurements = Partial<Record<'sizeBytes' | 'durationSec' | 'elapsedMs', number>>;
+export type TelemetryMeasurements = Partial<Record<'sizeBytes' | 'durationSec' | 'elapsedMs' | 'attempt', number>>;
 
 export interface Telemetry {
   event(name: TelemetryEventName, props: TelemetryProps, measurements?: TelemetryMeasurements): Promise<void>;
@@ -75,7 +78,7 @@ export function pick(props: TelemetryProps): Record<string, string> {
 function pickMeasurements(m: TelemetryMeasurements | undefined): Record<string, number> {
   const out: Record<string, number> = {};
   if (!m) return out;
-  for (const key of ['sizeBytes', 'durationSec', 'elapsedMs'] as const) {
+  for (const key of ['sizeBytes', 'durationSec', 'elapsedMs', 'attempt'] as const) {
     const v = m[key];
     if (typeof v === 'number' && Number.isFinite(v)) out[key] = v;
   }

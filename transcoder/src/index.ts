@@ -2,26 +2,25 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 /**
- * Transcoder entry point (Sprint 6.1).
+ * Transcoder entry point.
  *
- * Modes:
- *   - default: start, emit `TranscoderStarted`, then idle. Scale-to-zero (D4) is enforced by the
- *     Container App's azure-queue scale rule on the work queue (containerapp.bicep): with the queue
- *     empty, KEDA scales the app to 0 and SIGTERMs this idle process. (Without ANY scale rule, KEDA
- *     has no trigger and the revision runs pinned at max scale — the Sprint 6.1 always-on finding.)
- *     Epic 7 replaces the idle with the queue consumer, which calls the same `runTranscode`.
- *   - manual one-shot (Epic 6 "manual trigger"): when `TRANSCODE_ONESHOT_BLOB` is set, transcode
- *     that one `raw-uploads` blob at startup, then idle. The operator ALSO sets `--min-replicas 1`
- *     (the queue is empty, so nothing else would start a replica) and reverts both afterwards.
- *     Idempotent — a replica restart re-runs it and the job cleanly skips a record that is no
- *     longer `processing`.
+ * Sprint 7.2: a QUEUE CONSUMER (D5/D6). The Container App's azure-queue scale rule (KEDA) starts a
+ * replica when `transcode-jobs` has messages (wake from zero, D4); this process polls the queue,
+ * transcodes each Event Grid BlobCreated job via `runTranscode`, retries transient failures by
+ * leaving the message for redelivery, and dead-letters to the poison queue after max attempts
+ * (consumer.ts). Once the queue has been empty for the cooldown, KEDA scales to zero and SIGTERMs
+ * this process.
+ *
+ * Epic 6's manual one-shot trigger (`TRANSCODE_ONESHOT_BLOB`, D50) is RETIRED: re-driving a song is
+ * now "put a BlobCreated message on the queue" (docs/DEVELOPER_GUIDE.md runbook).
  *
  * Env (all non-secret except the App Insights connection string, which arrives via a Container
  * App secretRef — never in the image or the repo):
- *   STORAGE_ACCOUNT_NAME                   storage account (MI auth, D25) — required for a job
+ *   STORAGE_ACCOUNT_NAME                   storage account (MI auth, D25) — required
+ *   TRANSCODE_QUEUE_NAME                   work queue (default transcode-jobs)
+ *   TRANSCODE_POISON_QUEUE_NAME            dead-letter queue (default transcode-jobs-poison)
+ *   TRANSCODE_MAX_ATTEMPTS                 attempts before dead-lettering (default 5, D6)
  *   APPLICATIONINSIGHTS_CONNECTION_STRING  App Insights sink (D24) — optional (console-only without)
- *   TRANSCODE_ONESHOT_BLOB                 raw blob name to transcode once (manual trigger)
- *   TRANSCODE_ONESHOT_LIBRARY_ID           fallback library id for pre-6.1 blobs lacking metadata
  *   TRANSCODE_TIMEOUT_MS                   ffmpeg ceiling (default 10 min)
  *   CONTAINER_APP_REVISION                 Azure-injected; telemetry only
  */
@@ -30,9 +29,11 @@ import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createEncoder } from './ffmpeg.js';
+import { runConsumer } from './consumer.js';
+import { createQueues } from './queue.js';
 import { createStorage } from './storage.js';
 import { createTelemetry } from './telemetry.js';
-import { runTranscode, type WorkFs } from './transcode.js';
+import type { WorkFs } from './transcode.js';
 
 const env = process.env;
 const revision = env.CONTAINER_APP_REVISION;
@@ -50,45 +51,73 @@ const workFs: WorkFs = {
   sizeOf: async (path) => (await stat(path)).size,
 };
 
-function idleForever(): void {
-  // Keep the process (and so the replica) alive; exit cleanly when the platform stops it.
-  const timer = setInterval(() => undefined, 1 << 30);
-  const stop = () => {
-    clearInterval(timer);
-    process.exit(0);
-  };
-  process.once('SIGTERM', stop);
-  process.once('SIGINT', stop);
+let stopping = false;
+process.once('SIGTERM', () => {
+  stopping = true;
+});
+process.once('SIGINT', () => {
+  stopping = true;
+});
+
+function idleUntilStopped(): void {
+  // Misconfigured (no storage account): stay up without work so the failure is visible in App
+  // Insights rather than a crash loop; exit cleanly when the platform stops the replica.
+  const timer = setInterval(() => {
+    if (stopping) {
+      clearInterval(timer);
+      process.exit(0);
+    }
+  }, 1000);
+}
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+function positiveInt(v: string | undefined, fallback: number): number {
+  const n = Number.parseInt(v ?? '', 10);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
 async function main(): Promise<void> {
-  const oneshot = env.TRANSCODE_ONESHOT_BLOB?.trim();
-  await telemetry.event('TranscoderStarted', {
-    revision,
-    mode: oneshot ? 'oneshot' : 'idle',
-    ffmpegVersion: await encoder.version(),
+  await telemetry.event('TranscoderStarted', { revision, mode: 'queue', ffmpegVersion: await encoder.version() });
+
+  const accountName = env.STORAGE_ACCOUNT_NAME?.trim();
+  if (!accountName) {
+    await telemetry.event('TranscodeFailed', { reason: 'config:missing-storage-account', mode: 'queue' });
+    idleUntilStopped();
+    return;
+  }
+  const timeoutMs = positiveInt(env.TRANSCODE_TIMEOUT_MS, 10 * 60_000);
+  const { queue, poison } = createQueues({
+    accountName,
+    workQueueName: env.TRANSCODE_QUEUE_NAME?.trim() || 'transcode-jobs',
+    poisonQueueName: env.TRANSCODE_POISON_QUEUE_NAME?.trim() || 'transcode-jobs-poison',
   });
 
-  if (oneshot) {
-    const accountName = env.STORAGE_ACCOUNT_NAME?.trim();
-    if (!accountName) {
-      await telemetry.event('TranscodeFailed', { reason: 'config:missing-storage-account', mode: 'oneshot' });
-    } else {
-      const timeoutMs = Number.parseInt(env.TRANSCODE_TIMEOUT_MS ?? '', 10) || 10 * 60_000;
-      // runTranscode reports its own outcome via telemetry; nothing else to log here (and the
-      // blob name must never be logged — it embeds the title slug, D32).
-      await runTranscode(
-        { rawBlobName: oneshot, libraryId: env.TRANSCODE_ONESHOT_LIBRARY_ID?.trim() || undefined, mode: 'oneshot' },
-        { storage: createStorage({ accountName }), encoder, fs: workFs, telemetry, timeoutMs },
-      );
-    }
-  }
-
-  idleForever();
+  await runConsumer(
+    {
+      storage: createStorage({ accountName }),
+      encoder,
+      fs: workFs,
+      telemetry,
+      timeoutMs,
+      queue,
+      poison,
+      maxAttempts: positiveInt(env.TRANSCODE_MAX_ATTEMPTS, 5),
+    },
+    {
+      // Invisible for the whole job: ffmpeg ceiling + 5 min for download/upload/record writes.
+      visibilityTimeoutSec: Math.ceil(timeoutMs / 1000) + 300,
+      idleMinMs: 2_000,
+      idleMaxMs: 30_000,
+      sleep,
+      shouldStop: () => stopping,
+    },
+  );
+  process.exit(0);
 }
 
 main().catch(async () => {
   // Last-resort guard: report a code only (an arbitrary error message could carry a URL / name).
-  await telemetry.event('TranscodeFailed', { reason: 'unexpected:main' });
-  idleForever();
+  await telemetry.event('TranscodeFailed', { reason: 'unexpected:main', mode: 'queue' });
+  process.exit(1);
 });
