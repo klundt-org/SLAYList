@@ -8,6 +8,7 @@ import { loginRequest } from './auth/msalConfig.js';
 import { useApiFetch } from './api/client.js';
 import type { Song } from '@slaylist/shared';
 import { Player } from './player/Player.js';
+import { clearDeviceAudio } from './player/audioCache.js';
 import { SongList } from './songs/SongList.js';
 import { UploadForm } from './upload/UploadForm.js';
 
@@ -113,7 +114,7 @@ function SignedInApp() {
         </p>
       )}
 
-      <button type="button" onClick={() => void instance.logoutRedirect()}>
+      <button type="button" onClick={() => void clearDeviceAudio().then(() => instance.logoutRedirect())}>
         Sign out
       </button>
     </section>
