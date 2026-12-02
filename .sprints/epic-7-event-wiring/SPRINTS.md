@@ -46,6 +46,8 @@ Acceptance: queue message wakes the container from zero; success path completes;
 - As the owner, I want a real UI upload to flow all the way to `ready` automatically.
 Acceptance: UI upload → processing → ready with no manual step; a deliberately-bad upload → `failed` visibly.
 
+> **Done (2026-12-02).** Both acceptance bullets were verified live on dev through the UI (valid → `ready`, corrupt → `failed`). The run exposed one gap: the song list needed a manual refresh to show the new state. It was fixed in-sprint: `useSongs` re-checks while anything is `processing`, and a re-test showed the change on screen with no reload. The test songs were deactivated rather than deleted. Their raw originals stay, per D28 (see the D28 note on UI test uploads).
+
 ---
 ### Reviewer focus (/wrap-sprint)
 - DevOps (lead): scale-from-zero actually triggers; dead-letter path exists and is monitored **via Application Insights (D24)** — a dead-lettered message produces a queryable event with the song id and the last-attempt reason; provide the KQL query; no message stuck invisibly.
