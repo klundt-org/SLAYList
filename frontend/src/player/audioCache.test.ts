@@ -3,7 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlaybackSource } from '@slaylist/shared';
-import { AUDIO_CACHE, forgetSong, localAudioUrl } from './audioCache.js';
+import { AUDIO_CACHE, clearDeviceAudio, forgetSong, localAudioUrl } from './audioCache.js';
 
 /** A minimal in-memory CacheStorage: enough of the Cache API for these tests. */
 function fakeCaches(opts: { putFails?: boolean } = {}) {
@@ -88,6 +88,15 @@ describe('audioCache (Sprint 8.2, D53)', () => {
   it('a full device (quota) still plays what was downloaded', async () => {
     vi.stubGlobal('caches', fakeCaches({ putFails: true }).storage);
     expect(await localAudioUrl(src())).toEqual({ url: 'blob:local/1', fromCache: false });
+  });
+
+  it('clearDeviceAudio (sign-out) drops every cached song', async () => {
+    const del = vi.fn(async () => true);
+    vi.stubGlobal('caches', { delete: del });
+    await clearDeviceAudio();
+    expect(del).toHaveBeenCalledWith(AUDIO_CACHE);
+    vi.stubGlobal('caches', undefined);
+    await expect(clearDeviceAudio()).resolves.toBeUndefined();
   });
 
   it('forgetSong drops only that song', async () => {

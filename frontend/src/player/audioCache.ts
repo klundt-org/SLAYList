@@ -76,6 +76,15 @@ export async function localAudioUrl(source: PlaybackSource): Promise<LocalAudio 
   }
 }
 
+/** Drop every cached song from the device (on sign-out, so a shared device keeps no family audio). Never throws. */
+export async function clearDeviceAudio(): Promise<void> {
+  try {
+    await cacheStorage()?.delete(AUDIO_CACHE);
+  } catch {
+    // best effort
+  }
+}
+
 /** Drop a song's audio from the device (it was deactivated or deleted). Never throws. */
 export async function forgetSong(songId: string): Promise<void> {
   const storage = cacheStorage();

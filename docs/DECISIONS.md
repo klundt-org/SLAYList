@@ -761,6 +761,10 @@ The browser plays it straight from Blob Storage: it starts at once, range reques
 
 **Deferred (BACKLOG):** a cap on total cached audio (LRU eviction). The browser's own storage quota is the backstop at family scale.
 
-**Implementation:** `frontend/src/player/audioCache.ts` (`localAudioUrl`, `forgetSong`); `Player.tsx` uses it and revokes `blob:` URLs when replaced; `infra/bicep/storage.bicep` CORS rule.
+- **Sign-out clears every cached song** (`clearDeviceAudio`), so a shared device keeps no family audio after the family member signs out.
+
+**Live-verified on dev 2026-12-02:** the first play made one storage download and stored the song; after a reload, the replay made zero storage downloads (only the `/play` check) and played from the device. CORS: the app origin gets `Access-Control-Allow-Origin`, any other origin doesn't.
+
+**Implementation:** `frontend/src/player/audioCache.ts` (`localAudioUrl`, `forgetSong`, `clearDeviceAudio`); `Player.tsx` uses it and revokes `blob:` URLs when replaced; `infra/bicep/storage.bicep` CORS rule.
 
 **Cross-references:** **D10** (no CDN; browser caching is the lever), **D13** (PWA), **D20**, **D22**, **D52** (playback contract and `cacheKey`).
