@@ -64,6 +64,18 @@ if you changed them; the real guard is the "update the Bicep in the same sprint"
 (CLAUDE.md guardrail) + code review. Automating the whole check as a scheduled CI job is a
 backlog item for Epic 2 (needs the OIDC pipeline).
 
+### Applying a change to an already-deployed env (Sprint 7.0.1)
+
+Deploy **one module**, not `main.bicep`. A full `main.bicep` deploy re-asserts the Container App's
+`:dev` image tag and would replace the CD-pinned digest (D49). It would also re-apply everything else.
+
+1. Write a parameters file for the module from live values: the `tags` object exactly as `main.bicep` builds it, names from `naming.bicep`, and IDs via `az … show --query id`. Keep it outside the repo, since it holds real resource IDs (D17).
+2. `az deployment group what-if -g <rg> -f infra/bicep/<module>.bicep -p @<params>.json`. The only non-noise change must be the intended one. The noise is the same set drift-check filters, plus the REVIEW arrays.
+3. `az deployment group create -g <rg> -n <sprint>-<what> -f infra/bicep/<module>.bicep -p @<params>.json`.
+4. Re-run `drift-check.ps1`; it must print `CLEAN`.
+
+Role assignments in these modules need **Owner / User Access Administrator**, so step 3 runs under the operator's `az login`, not the Contributor-scoped CI identity (D41).
+
 The templates are **env-neutral** — there is no per-environment folder. The same files build dev, prod, or a throwaway validation RG; the environment is the `env` parameter (`dev`/`prod`/`validate`), not a directory. This is what makes prod (Sprint 9.1) a parameter substitution rather than a separate copy.
 
 ## What this captures (Sprint 1.6 baseline)

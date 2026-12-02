@@ -8,6 +8,13 @@
 
 ---
 
+## Sprint 7.0.1 — Clean drift baseline  **[Agent]** *(inserted at Epic 7 planning)*
+- As the owner, I want live dev to match the Bicep before Epic 7 changes live infra, so each 7.x sprint can prove "only the intended delta".
+  Acceptance:
+  - The Sprint 4.4 `table-backups` prune rule is applied to live dev, using a module-scoped deploy with what-if first.
+  - The SWA `provider` false drift is resolved.
+  - `drift-check.ps1` prints CLEAN.
+
 ## Sprint 7.1 — Blob-created → Event Grid → queue  **[Both, guided]**
 - As a developer, I want a raw-file landing to emit an event that lands a message on the queue.
 

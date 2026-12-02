@@ -99,6 +99,10 @@ $NoiseLeaves = @(
   # Bicep, so post-reconcile it matches and never appears; if it ever shows up in what-if again
   # that's a real portal change we WANT surfaced as drift.)
   'stableInboundIP', 'trafficSplitting',
+  # SWA `provider`: CD-STAMPED, not drift (Sprint 7.0.1). The SWA CLI deploy (deploy-dev.yml, D37)
+  # sets it to `SwaCli` on every deploy; swa.bicep pins `None` (= no source-control integration,
+  # the D22 safeguard). Same shape as the D49 image digest: Bicep owns the shell, CD stamps this.
+  'provider',
   # Container App computed / default-applied
   'runningStatus', 'maxInactiveRevisions',
   # Container Apps Environment default sub-objects + unevaluatable reference()
