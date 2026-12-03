@@ -7,7 +7,8 @@
  * this just renders the list it's given. Sprint 8.1: `ready` rows get a Play button (only `ready`
  * songs are playable; the API enforces it too).
  *
- * This is intentionally plain: the real mobile-first layout + player UI are Epic 8.
+ * Sprint 8.3: a mobile-first list (one row per song: a big Play button, the title, then owner and
+ * genre underneath) instead of a five-column table that didn't fit a phone.
  */
 
 import type { Song } from '@slaylist/shared';
@@ -29,37 +30,30 @@ export function SongList({
   if (state.songs.length === 0) return <p>No songs yet.</p>;
 
   return (
-    <table className="song-list">
-      <thead>
-        <tr>
-          {onPlay && <th aria-label="Play" />}
-          <th>Title</th>
-          <th>Owner</th>
-          <th>Genre</th>
-          <th>State</th>
-        </tr>
-      </thead>
-      <tbody>
-        {state.songs.map((song) => (
-          <tr key={song.id} className={song.id === playingId ? 'is-playing' : undefined}>
-            {onPlay && (
-              <td>
-                {song.state === 'ready' && (
-                  <button type="button" className="play-button" onClick={() => onPlay(song)} aria-label={`Play ${song.title}`}>
-                    ▶
-                  </button>
-                )}
-              </td>
-            )}
-            <td>{song.title}</td>
-            <td>{song.ownerDisplayName}</td>
-            <td>{song.genre ?? '—'}</td>
-            <td>
-              <span className={`state state-${song.state}`}>{song.state}</span>
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <ul className="song-list">
+      {state.songs.map((song) => {
+        const playing = song.id === playingId;
+        return (
+          <li key={song.id} className={playing ? 'song is-playing' : 'song'} aria-current={playing || undefined}>
+            {onPlay &&
+              (song.state === 'ready' ? (
+                <button type="button" className="play-button" onClick={() => onPlay(song)} aria-label={`Play ${song.title}`}>
+                  {playing ? '♪' : '▶'}
+                </button>
+              ) : (
+                <span className="play-spacer" aria-hidden="true" />
+              ))}
+            <div className="song-main">
+              <span className="song-title">{song.title}</span>
+              <span className="song-meta">
+                <span className="song-owner">{song.ownerDisplayName}</span>
+                {song.genre && <span className="song-genre">{song.genre}</span>}
+              </span>
+            </div>
+            <span className={`state state-${song.state}`}>{song.state}</span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

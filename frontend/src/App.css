@@ -2,121 +2,290 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 
 /*
- * Sprint 0.3 — minimal functional CSS only.
- * Epic 8 owns the real mobile-first UI; this file should NOT grow into a
- * design pass. The status-color cue (green ok / red unreachable) earns its
- * place by visibly proving the /api/health round-trip; everything else here
- * is "legible text" and nothing more.
+ * Sprint 8.3 — mobile-first styling.
+ *
+ * Written for a phone first; wider screens only get more breathing room. Rules of thumb:
+ * - every tap target is at least 44×44 CSS px (WCAG 2.2);
+ * - inputs are 16px so iOS Safari doesn't zoom the page when one is focused;
+ * - the player sticks to the bottom of the screen, clear of the iPhone home indicator;
+ * - light and dark follow the device setting.
  */
+
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --surface: #f6f3fb;
+  --text: #1d1b22;
+  --muted: #625d6e;
+  --line: rgba(98, 93, 110, 0.22);
+  --accent: #6d28d9;
+  --accent-text: #ffffff;
+  --ok: #1a7f37;
+  --warn: #9a6700;
+  --bad: #cf222e;
+  --radius: 0.75rem;
+  --tap: 2.75rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141218;
+    --surface: #211d29;
+    --text: #ece8f3;
+    --muted: #a8a1b5;
+    --line: rgba(168, 161, 181, 0.22);
+    --accent: #a78bfa;
+    --accent-text: #141218;
+    --ok: #4ac26b;
+    --warn: #d4a72c;
+    --bad: #ff7b72;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
 
 body {
   margin: 0;
-  font-family: system-ui, -apple-system, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .app {
   max-width: 40rem;
-  margin: 2rem auto;
-  padding: 0 1rem;
+  margin: 0 auto;
+  padding: 0 max(1rem, env(safe-area-inset-right)) 0 max(1rem, env(safe-area-inset-left));
 }
 
-.status {
-  font-weight: bold;
+/* --- header --- */
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: max(0.75rem, env(safe-area-inset-top)) 0 0.75rem;
+}
+.app-header h1 {
+  margin: 0;
+  font-size: 1.6rem;
+  letter-spacing: -0.01em;
+  color: var(--accent);
 }
 
-.status-loading {
-  color: #555;
+h2 {
+  font-size: 1.15rem;
+  margin: 1.25rem 0 0.5rem;
 }
 
-.status-ok {
-  color: #1a7f3c;
+/* --- buttons + inputs --- */
+button {
+  font: inherit;
+  min-height: var(--tap);
+  padding: 0.5rem 1.1rem;
+  border: none;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+button:focus-visible,
+a:focus-visible,
+input:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.button-quiet {
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  font-weight: 500;
 }
 
-.status-unreachable {
-  color: #b00020;
+input {
+  font: inherit;
+  font-size: 1rem; /* 16px: stops iOS zooming on focus */
+  color: inherit;
+}
+input[type='text'] {
+  width: 100%;
+  min-height: var(--tap);
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--bg);
+}
+input[type='file'] {
+  width: 100%;
+  min-height: var(--tap);
 }
 
-.footer {
-  margin-top: 2rem;
-  padding-top: 1rem;
-  border-top: 1px solid #ccc;
-  font-size: 0.875rem;
+/* --- sign-in gate + signed-in status --- */
+.auth p {
+  margin: 0.5rem 0;
 }
-
-/* Touch-friendly tap target for the footer link on mobile (≥ 44×44 CSS px
- * per the WCAG-2.2 recommendation). Sprint 8 owns real mobile UX; this is
- * the minimum so the AGPL §13 link is actually tappable on a phone. */
-.footer a {
-  display: inline-block;
-  padding: 0.5rem 0;
-  min-height: 2.75rem;
+.whoami {
+  color: var(--muted);
+  font-size: 0.9rem;
 }
+.role {
+  font-weight: 600;
+}
+.status { font-weight: bold; }
+.status-loading { color: var(--muted); }
+.status-ok { color: var(--ok); }
+.status-unreachable { color: var(--bad); }
 
-/* Song list (Sprint 4.3) — plain table; real mobile-first styling is Epic 8. */
+/* --- song list --- */
 .songs {
-  margin-top: 1.25rem;
   width: 100%;
 }
 .song-list {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.95rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
-.song-list th,
-.song-list td {
-  text-align: left;
-  padding: 0.4rem 0.6rem;
-  border-bottom: 1px solid rgba(128, 128, 128, 0.3);
+.song {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--line);
 }
-.song-list th {
+.song.is-playing .song-title {
+  color: var(--accent);
+}
+.play-button,
+.play-spacer {
+  flex: none;
+  width: var(--tap);
+  height: var(--tap);
+}
+.play-button {
+  padding: 0;
+  font-size: 1.1rem;
+  line-height: 1;
+}
+.song-main {
+  flex: 1;
+  min-width: 0; /* lets long titles truncate instead of pushing the row wider than the screen */
+  display: flex;
+  flex-direction: column;
+}
+.song-title {
   font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.song-meta {
+  color: var(--muted);
+  font-size: 0.85rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.song-genre::before {
+  content: ' · ';
 }
 .state {
+  flex: none;
+  font-size: 0.8rem;
   font-variant: small-caps;
 }
-.state-ready { color: #1a7f37; }
-.state-processing { color: #9a6700; }
-.state-failed { color: #cf222e; }
+.state-ready { color: var(--ok); }
+.state-processing { color: var(--warn); }
+.state-failed { color: var(--bad); }
 
-/* Upload form (Sprint 5.2) — plain; real UI is Epic 8. */
-.upload {
-  margin-top: 1.25rem;
+/* --- player: sticks to the bottom of the screen while the list scrolls --- */
+.player {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin: 0.75rem calc(-1 * max(1rem, env(safe-area-inset-left)));
+  padding: 0.6rem max(1rem, env(safe-area-inset-left)) max(0.6rem, env(safe-area-inset-bottom));
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.08);
+}
+.player[hidden] {
+  display: none;
+}
+.player audio {
+  display: block;
   width: 100%;
+}
+.player-title {
+  margin: 0 0 0.25rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.player-note { color: var(--muted); margin: 0.25rem 0; }
+.player-error { color: var(--bad); margin: 0.25rem 0; }
+
+/* --- upload --- */
+.upload {
+  width: 100%;
+  margin-top: 1.5rem;
+  padding: 1rem;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.upload h2 {
+  margin-top: 0;
 }
 .upload form {
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
-  align-items: flex-start;
+  gap: 0.75rem;
 }
 .upload label {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
   font-size: 0.9rem;
-}
-.upload-ok { color: #1a7f37; }
-
-/* Player (Sprint 8.1) — functional only; the mobile-first design pass is Sprint 8.3. */
-.player {
-  margin: 0.75rem 0;
-}
-.player audio {
-  width: 100%;
-}
-.player-title {
-  margin: 0 0 0.25rem;
   font-weight: 600;
 }
-.player-note { color: #555; margin: 0.25rem 0; }
-.player-error { color: #cf222e; margin: 0.25rem 0; }
-/* ≥ 44×44 CSS px tap target (WCAG 2.2), matching the footer link. */
-.play-button {
-  min-width: 2.75rem;
-  min-height: 2.75rem;
-  font-size: 1.1rem;
-  cursor: pointer;
+.upload button[type='submit'] {
+  align-self: stretch;
 }
-.song-list tr.is-playing td { font-weight: 600; }
-.upload-error { color: #cf222e; }
+.upload-ok { color: var(--ok); }
+.upload-error { color: var(--bad); }
+
+/* --- footer (AGPL §13 source link) --- */
+.footer {
+  margin-top: 2rem;
+  padding: 1rem 0 max(1rem, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  font-size: 0.875rem;
+}
+.footer a {
+  display: inline-block;
+  padding: 0.5rem 0;
+  min-height: var(--tap);
+  color: var(--muted);
+}
+
+/* --- wider screens: a little more room, nothing else changes --- */
+@media (min-width: 40rem) {
+  .app-header {
+    padding-top: 1.5rem;
+  }
+  .upload button[type='submit'] {
+    align-self: flex-start;
+  }
+}
