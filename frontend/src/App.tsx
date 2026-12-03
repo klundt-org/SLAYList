@@ -25,8 +25,9 @@ import { UploadForm } from './upload/UploadForm.js';
  * role-bearing one (`api/src/auth.ts`). A determined anonymous client can still fetch the static
  * shell — which holds no family data. Never treat the UI gate as the access control.
  *
- * PII (D32): nothing here logs a name/email; the role string carries no PII. Real mobile-first
- * layout is Sprint 8.3; the player (Sprint 8.1) lives in `player/Player.tsx`.
+ * PII (D32): nothing here logs a name/email; the role string carries no PII. Sprint 8.3 made the
+ * layout mobile-first (`App.css`) and installable (`public/manifest.webmanifest`); the player
+ * (Sprint 8.1) lives in `player/Player.tsx`.
  */
 
 type HealthState = 'loading' | 'ok' | 'unreachable';
@@ -36,7 +37,12 @@ const SOURCE_REPO_URL = 'https://github.com/klundt-org/SLAYList';
 export function App() {
   return (
     <main className="app">
-      <h1>SLAYList</h1>
+      <header className="app-header">
+        <h1>SLAYList</h1>
+        <AuthenticatedTemplate>
+          <SignOutButton />
+        </AuthenticatedTemplate>
+      </header>
 
       <UnauthenticatedTemplate>
         <SignInGate />
@@ -70,9 +76,18 @@ function SignInGate() {
   );
 }
 
-/** Signed-in view: the role proof (the end-to-end chain) + a dev health indicator + sign out. */
-function SignedInApp() {
+/** Sign out: clears the device's cached songs first (D53), then signs out of Microsoft. */
+function SignOutButton() {
   const { instance } = useMsal();
+  return (
+    <button type="button" className="button-quiet" onClick={() => void clearDeviceAudio().then(() => instance.logoutRedirect())}>
+      Sign out
+    </button>
+  );
+}
+
+/** Signed-in view: songs + player first (the point of the app), then upload for uploaders. */
+function SignedInApp() {
   const role = useRole();
   const health = useHealth();
   const [reloadKey, setReloadKey] = useState(0);
@@ -90,33 +105,30 @@ function SignedInApp() {
         <p>Signed in — but your account doesn’t have a role yet. Ask an admin to grant you access.</p>
       )}
       {isRealRole && (
-        <p>
-          Signed in. Your role: <span className="role">{role}</span>
+        <p className="whoami">
+          Signed in as <span className="role">{role}</span>
         </p>
+      )}
+
+      {/* The song list reads real metadata (Sprint 4.3). Only shown once a real role resolves —
+          an account with no role gets 403 from /api/songs, so there's nothing to list.
+          Sprint 8.3: the player comes after the list so it can stick to the bottom of the screen. */}
+      {isRealRole && (
+        <section className="songs">
+          <h2>Songs</h2>
+          <SongList reloadKey={reloadKey} onPlay={setPlaying} playingId={playing?.id} />
+          <Player song={playing} />
+        </section>
       )}
 
       {/* Upload form (Sprint 5.2) — uploader/admin only (the API enforces the role too). */}
       {canUpload && <UploadForm onUploaded={() => setReloadKey((k) => k + 1)} />}
-
-      {/* The song list reads real metadata (Sprint 4.3). Only shown once a real role resolves —
-          an account with no role gets 403 from /api/songs, so there's nothing to list. */}
-      {isRealRole && (
-        <section className="songs">
-          <h2>Songs</h2>
-          <Player song={playing} />
-          <SongList reloadKey={reloadKey} onPlay={setPlaying} playingId={playing?.id} />
-        </section>
-      )}
 
       {import.meta.env.DEV && (
         <p>
           API: <span className={`status status-${health}`}>{healthLabel(health)}</span>
         </p>
       )}
-
-      <button type="button" onClick={() => void clearDeviceAudio().then(() => instance.logoutRedirect())}>
-        Sign out
-      </button>
     </section>
   );
 }
