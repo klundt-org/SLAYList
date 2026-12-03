@@ -24,6 +24,8 @@ Acceptance: correct cache headers; replays serve locally; this lays the PWA cach
 - As a kid, I want it to feel good on a phone/tablet.
 Acceptance: touch-friendly, responsive; basic PWA manifest so it's installable to the home screen.
 
+> **Done (2026-12-03).** The layout is mobile-first: songs are rows with a 44px ▶ button, long titles truncate instead of widening the page, the player sticks to the bottom of the screen clear of the iPhone home indicator, inputs are 16px so iOS doesn't zoom, and light/dark follow the device. A web app manifest and icons make it installable; SWA serves the manifest as `application/manifest+json`. Checked live on dev at phone width with no horizontal overflow, and the owner confirmed the signed-in app looks right. Trying an actual home-screen install is left for prod (owner choice). No service worker yet: Chrome and Safari install without one, and offline play stays a later PWA step (D13).
+
 ## Sprint 8.4 — Splash page  **[Agent]**  *(added 2026-12-03, owner request)*
 - As a visitor, I want a welcoming landing page that says what SLAYList is, with a clear Sign in button, instead of being sent straight to a bare sign-in prompt.
 Acceptance: anonymous visitors see a branded, mobile-first splash page (name, a short line, Sign in). Nothing redirects to Microsoft until they tap Sign in. No song data or API call before sign-in (D22). The AGPL source link stays visible. The signed-in flow is unchanged.
