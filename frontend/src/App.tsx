@@ -27,7 +27,7 @@ import { UploadForm } from './upload/UploadForm.js';
  *
  * PII (D32): nothing here logs a name/email; the role string carries no PII. Sprint 8.3 made the
  * layout mobile-first (`App.css`) and installable (`public/manifest.webmanifest`); the player
- * (Sprint 8.1) lives in `player/Player.tsx`.
+ * (Sprint 8.1) lives in `player/Player.tsx`. Sprint 8.4 turned the anonymous view into a splash page.
  */
 
 type HealthState = 'loading' | 'ok' | 'unreachable';
@@ -37,17 +37,14 @@ const SOURCE_REPO_URL = 'https://github.com/klundt-org/SLAYList';
 export function App() {
   return (
     <main className="app">
-      <header className="app-header">
-        <h1>SLAYList</h1>
-        <AuthenticatedTemplate>
-          <SignOutButton />
-        </AuthenticatedTemplate>
-      </header>
-
       <UnauthenticatedTemplate>
-        <SignInGate />
+        <Splash />
       </UnauthenticatedTemplate>
       <AuthenticatedTemplate>
+        <header className="app-header">
+          <h1>SLAYList</h1>
+          <SignOutButton />
+        </header>
         <SignedInApp />
       </AuthenticatedTemplate>
 
@@ -60,18 +57,29 @@ export function App() {
   );
 }
 
-/** Anonymous view: the gate. Signing in is the only available action. */
-function SignInGate() {
+/**
+ * Sprint 8.4 — the anonymous view: a splash page with one action, Sign in.
+ *
+ * Nothing here calls the API or redirects to Microsoft on its own (D22): the visitor sees the brand
+ * and a button, and the sign-in redirect starts only when they tap it. This is also where a future
+ * teaser would go, but teaser plays before sign-in would change D22 and need their own decision.
+ */
+function Splash() {
   const { instance } = useMsal();
   return (
-    <section className="auth">
+    <section className="splash">
+      <img className="splash-icon" src="/icon-192.png" alt="" width={96} height={96} />
+      <h1>SLAYList</h1>
+      <p className="splash-tagline">The songs we make, on every phone, tablet and laptop.</p>
       <p>Private family music library. Please sign in to continue.</p>
       <button
         type="button"
+        className="button-big"
         onClick={() => void instance.loginRedirect({ ...loginRequest, prompt: 'select_account' })}
       >
         Sign in
       </button>
+      <p className="splash-fine">Only family accounts can sign in.</p>
     </section>
   );
 }
