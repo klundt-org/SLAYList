@@ -24,6 +24,11 @@ Acceptance: correct cache headers; replays serve locally; this lays the PWA cach
 - As a kid, I want it to feel good on a phone/tablet.
 Acceptance: touch-friendly, responsive; basic PWA manifest so it's installable to the home screen.
 
+## Sprint 8.4 — Splash page  **[Agent]**  *(added 2026-12-03, owner request)*
+- As a visitor, I want a welcoming landing page that says what SLAYList is, with a clear Sign in button, instead of being sent straight to a bare sign-in prompt.
+Acceptance: anonymous visitors see a branded, mobile-first splash page (name, a short line, Sign in). Nothing redirects to Microsoft until they tap Sign in. No song data or API call before sign-in (D22). The AGPL source link stays visible. The signed-in flow is unchanged.
+Note: the page is the future home of any teaser, but teaser plays before sign-in change D22 and are **not** in scope (Epic 11 notes).
+
 ---
 ### Reviewer focus (/wrap-sprint)
 - Support (lead): genuinely usable by kids on a phone; clear states (playing, loading, failed).

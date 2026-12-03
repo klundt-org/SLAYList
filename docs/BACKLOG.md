@@ -4,7 +4,8 @@ Things deliberately deferred, plus ideas that surface mid-build. This is the par
 
 ## Deferred by design (with a known path forward)
 
-- **Playlists** with private/shared visibility (shared = visible within the library, never public). Epic 10+.
+- **Playlists**: planned as **Epic 11** (2026-12-03) with **private / shared with specific users / public**. **Public = any signed-in user**, regardless of family group or sharing, and never anonymous (D22 stands). Libraries become per-user, and the family library becomes a shared playlist. A playlist page plus search of public playlists come with it.
+- **Teaser plays before sign-in** (owner idea, 2026-12-03): let an anonymous visitor play a few songs before sign-in is required. **This changes D22**, the always-on auth invariant, so it needs its own decision entry and owner sign-off. The 8.4 splash page is its natural home.
 - **Search** by title and genre. Epic 10+. (Table Storage supports this; metadata model already carries `genre`.)
 - **Admin experience**: filter deactivated (default off, toggle on), bulk hard-delete of deactivated songs. Epic 10+.
 - **Soft-delete / deactivate lifecycle UI** (uploader deactivates own; admin deactivates any; admin hard-deletes). Data model already supports the states.
