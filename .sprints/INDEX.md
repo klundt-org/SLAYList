@@ -24,6 +24,7 @@ Epic 0 Foundations ──► Epic 1 Azure dev resources ──► Epic 2 Pipelin
                                                                       │
                                                                       ▼
                                                           Epic 10+ Enrichment (backlog)
+                                                          Epic 11 Personal libraries & playlists (planned)
 ```
 
 The core loop (4→5→6→7) is split into separately-testable layers on purpose: data, then upload-front-half, then transcoder-in-isolation, then the wiring that connects them. When the loop misbehaves, you already know which layer works.
@@ -131,6 +132,7 @@ The core loop (4→5→6→7) is split into separately-testable layers on purpos
 - ✅ 8.1 Audio player + serve-from-finished-blob. `GET /api/songs/{id}/play` returns a swappable `PlaybackSource` (today a 60-minute, read-only, one-blob signed link, D52); only `ready` rows get ▶. **Live-verified on dev 2026-12-02:** a signed-in family member played a song; anonymous `/play` → 401; the unsigned blob URL is refused by Storage. **Note for 8.2:** `fetch()` into the Cache API needs a Storage CORS rule (Bicep storage module); key the cache on `cacheKey`.
 - ✅ 8.2 Browser/Cache-API local caching (egress saver + PWA groundwork). The first play downloads a song once into the Cache API under `cacheKey`; replays play from the device (D53). Storage CORS for the app origin is in the Bicep storage module, applied to dev module-scoped. **Live-verified on dev 2026-12-02:** the first play made 1 storage download and stored the song; after a reload, the replay made 0 storage downloads (only the `/play` auth check) and played. Sign-out clears the device copies. **Note for 8.3:** a service worker for the PWA can reuse the same cache name and keys.
 - ⬜ 8.3 Mobile-first polish
+- ⬜ 8.4 Splash page: a welcoming landing page with a Sign in button, so a visitor isn't dropped straight into sign-in (added 2026-12-03)
 - **Exit:** kids log in and play their songs on a phone.
 
 ### Epic 9 — Production environment & promotion
@@ -138,6 +140,14 @@ The core loop (4→5→6→7) is split into separately-testable layers on purpos
 - ⬜ 9.2 Extend pipeline: `main` → prod
 - ⬜ 9.3 First promotion + prod smoke test
 - **Exit:** clean dev→prod flow; kids use prod URL.
+
+### Epic 11 — Personal libraries & playlists (planned 2026-12-03; see `epic-11-libraries-playlists/SPRINTS.md`)
+- ⬜ 11.1 Per-user libraries (migrate family songs; family becomes a shared playlist)
+- ⬜ 11.2 Playlists: private / shared with specific users / public (= any signed-in user, never anonymous)
+- ⬜ 11.3 Playlist page
+- ⬜ 11.4 Search public playlists
+- ⬜ 11.5 Open sign-up with Microsoft/Google (revisits D2)
+- **Exit:** users own their libraries, share through playlists, and find public playlists by search. Reopens D19/D20 (and D2 at 11.5) explicitly.
 
 ### Epic 10+ — Enrichment
 - ⬜ Pull from `docs/BACKLOG.md` as prioritized: playlists, search, admin tools, deactivate UI, budget tuning, PWA manifest polish, custom domain, then (much later) Android wrapper, CDN, DB upgrade, multi-library (D19/D20).
