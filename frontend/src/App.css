@@ -132,7 +132,50 @@ input[type='file'] {
   min-height: var(--tap);
 }
 
-/* --- sign-in gate + signed-in status --- */
+/* --- splash (Sprint 8.4): the signed-out page --- */
+.splash {
+  min-height: 75vh;
+  min-height: 75svh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: max(2rem, env(safe-area-inset-top)) 0 1rem;
+  text-align: center;
+}
+.splash-icon {
+  width: 6rem;
+  height: 6rem;
+  border-radius: 1.4rem;
+  box-shadow: 0 8px 24px rgba(109, 40, 217, 0.3);
+}
+.splash h1 {
+  margin: 0.75rem 0 0;
+  font-size: 2.5rem;
+  letter-spacing: -0.02em;
+  color: var(--accent);
+}
+.splash p {
+  margin: 0;
+  max-width: 22rem;
+}
+.splash-tagline {
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+.splash-fine {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.button-big {
+  margin: 1rem 0 0.5rem;
+  min-width: 12rem;
+  min-height: 3.25rem;
+  font-size: 1.1rem;
+}
+
+/* --- signed-in status --- */
 .auth p {
   margin: 0.5rem 0;
 }

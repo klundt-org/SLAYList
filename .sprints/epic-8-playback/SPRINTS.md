@@ -31,6 +31,8 @@ Acceptance: touch-friendly, responsive; basic PWA manifest so it's installable t
 Acceptance: anonymous visitors see a branded, mobile-first splash page (name, a short line, Sign in). Nothing redirects to Microsoft until they tap Sign in. No song data or API call before sign-in (D22). The AGPL source link stays visible. The signed-in flow is unchanged.
 Note: the page is the future home of any teaser, but teaser plays before sign-in change D22 and are **not** in scope (Epic 11 notes).
 
+> **Done (2026-12-03).** Signed-out visitors see a splash: the app icon, the name, a one-line tagline, a large Sign in button, and a note that only family accounts can sign in. The footer source link stays. The redirect to Microsoft starts only on the tap, and nothing calls the API before sign-in (tested, and confirmed in a phone-width production build with no API or Microsoft requests). While previewing, the sprint found and fixed a real bug: a failed or cancelled sign-in redirect made MSAL's startup throw, leaving a blank page. Startup (`auth/bootstrap.ts`) now never rejects, so the splash shows and the visitor can try again; only MSAL's error code is logged (D32).
+
 ---
 ### Reviewer focus (/wrap-sprint)
 - Support (lead): genuinely usable by kids on a phone; clear states (playing, loading, failed).

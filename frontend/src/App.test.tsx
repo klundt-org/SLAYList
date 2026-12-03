@@ -89,6 +89,21 @@ describe('App — login gate + role proof (Sprint 3.4)', () => {
     expect(screen.queryByText(/your role/i)).toBeNull();
   });
 
+  // Sprint 8.4 — the splash page: branded, no API call and no Microsoft redirect until the tap (D22).
+  it('signed out: the splash makes no API call and only redirects to sign-in when tapped', async () => {
+    const fetchMock = stubFetch({ '/api/me': { ok: true, body: { role: 'uploader' } } });
+    h.instance.loginRedirect.mockClear();
+    render(<App />);
+    expect(screen.getByRole('heading', { name: /SLAYList/i })).toBeTruthy();
+    expect(screen.getByText(/on every phone, tablet and laptop/i)).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(h.instance.loginRedirect).not.toHaveBeenCalled();
+
+    screen.getByRole('button', { name: /sign in/i }).click();
+    expect(h.instance.loginRedirect).toHaveBeenCalledTimes(1);
+  });
+
   it('signed in: shows the resolved role (the end-to-end proof)', async () => {
     h.state.authed = true;
     stubFetch({
