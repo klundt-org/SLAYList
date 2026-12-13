@@ -14,7 +14,7 @@
 # --enable-nonfree — so libfdk_aac cannot be present (D27). The guard step below proves it on
 # every build rather than assuming it.
 
-FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
+FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
 
 LABEL org.opencontainers.image.source="https://github.com/klundt-org/slayList" \
       org.opencontainers.image.licenses="AGPL-3.0-or-later" \
