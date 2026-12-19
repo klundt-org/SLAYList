@@ -24,7 +24,7 @@ Epic 0 Foundations ──► Epic 1 Azure dev resources ──► Epic 2 Pipelin
                                                                       │
                                                                       ▼
                                                           Epic 10+ Enrichment (backlog)
-                                                          Epic 11 Personal libraries & playlists (planned)
+                                                          Epic 11 Families, libraries & playlists (planned)
 ```
 
 The core loop (4→5→6→7) is split into separately-testable layers on purpose: data, then upload-front-half, then transcoder-in-isolation, then the wiring that connects them. When the loop misbehaves, you already know which layer works.
@@ -138,18 +138,21 @@ The core loop (4→5→6→7) is split into separately-testable layers on purpos
 - **Exit:** kids log in and play their songs on a phone.
 
 ### Epic 9 — Production environment & promotion
+**On hold (owner, 2026-12-19):** extra cost and not prod-ready yet. Epic 10 and Epic 11 are built and proven on dev first.
+
 - ⬜ 9.1 Create prod resources (separate accounts/queue/Container App; SWA prod env)
 - ⬜ 9.2 Extend pipeline: `main` → prod
 - ⬜ 9.3 First promotion + prod smoke test
 - **Exit:** clean dev→prod flow; kids use prod URL.
 
-### Epic 11 — Personal libraries & playlists (planned 2026-12-03; see `epic-11-libraries-playlists/SPRINTS.md`)
-- ⬜ 11.1 Per-user libraries (migrate family songs; family becomes a shared playlist)
-- ⬜ 11.2 Playlists: private / shared with specific users / public (= any signed-in user, never anonymous)
-- ⬜ 11.3 Playlist page
-- ⬜ 11.4 Search public playlists
+### Epic 11 — Families, personal libraries & playlists (revised 2026-12-19, D54; see `epic-11-libraries-playlists/SPRINTS.md`)
+- ⬜ 11.1 Families (parent/kid members, per-kid public setting; app data in Table Storage)
+- ⬜ 11.2 Personal libraries + per-song visibility (just me / family (default) / family + public); move today's songs; access-check rewrite (supersedes D19/D20 at close)
+- ⬜ 11.3 Playlists: just me / family / specific people / public (= any signed-in user, never anonymous); a playlist never widens a song's access
+- ⬜ 11.4 Parent approval + take-down for public
 - ⬜ 11.5 Open sign-up with Microsoft/Google (revisits D2)
-- **Exit:** users own their libraries, share through playlists, and find public playlists by search. Reopens D19/D20 (and D2 at 11.5) explicitly.
+- ⬜ 11.6 Search public playlists
+- **Exit:** uploaders own their libraries and share with family by default; parents control kids going public; playlists share without widening access; public playlists are searchable.
 
 ### Epic 10+ — Enrichment
 - ⬜ Pull from `docs/BACKLOG.md` as prioritized: playlists, search, admin tools, deactivate UI, budget tuning, PWA manifest polish, custom domain, then (much later) Android wrapper, CDN, DB upgrade, multi-library (D19/D20).
