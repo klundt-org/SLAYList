@@ -768,3 +768,25 @@ The browser plays it straight from Blob Storage: it starts at once, range reques
 **Implementation:** `frontend/src/player/audioCache.ts` (`localAudioUrl`, `forgetSong`, `clearDeviceAudio`); `Player.tsx` uses it and revokes `blob:` URLs when replaced; `infra/bicep/storage.bicep` CORS rule.
 
 **Cross-references:** **D10** (no CDN; browser caching is the lever), **D13** (PWA), **D20**, **D22**, **D52** (playback contract and `cacheKey`).
+
+## D54 — Families, personal libraries and per-song visibility (planned for Epic 11; will supersede D19/D20 when built)
+
+**Status: accepted 2026-12-19 (owner decision), not yet built.** D19 (one library, `'slaylist-home'`) and D20 (authz = role within a library) **stay in force until Sprint 11.2 ships**. At that close, D19/D20 and the CLAUDE.md guardrails that cite them are superseded in place, never deleted. This entry also replaces the 2026-12-03 Epic 11 outline ("library = person, the family library becomes a shared playlist").
+
+**Decision:**
+- **Families** are groups of people; each member is a **parent** or a **kid**. They live in Table Storage (D3) as app data, managed in the app by parents and the site admin. Built for one family; the model allows several per person later.
+- **Personal libraries:** each uploader gets one, created on first upload. Listeners never get one but hear what is shared with their family.
+- **Per-song visibility, set by the uploader:** *just me*, *family* (default), *family + public*. The uploader's choice always wins.
+- **Parent control:** per kid, *not allowed* (default) / *allowed with my approval* / *allowed* to choose *family + public*.
+- **Playlists never widen access:** a listener hears a playlist song only if that song's own visibility already allows them. Public = any signed-in user, never anonymous (D22 unchanged).
+
+**Why:** the owner raised the consent problem directly: one family member uploads, another adds it to a playlist and shares it publicly, and the uploader never agreed. Putting visibility on the song, owned by the uploader and enforced on every play, makes that impossible by construction. Kids' song titles often carry names (D32's reason), so a parent gate on going public is required, defaulting to off.
+
+**Why families in app data, not Entra groups:** Entra groups would ride in the token for free, but every family change would mean editing Entra, and that gets awkward once outsiders sign in with Google (Epic 11.5). Entra app roles keep the coarse job (`uploader`, site `admin`); who-is-family is app data.
+
+**Rejected:**
+- *Keep one shared family library* (D19 as-is): no "just me" option, and no per-person ownership to hang visibility on.
+- *Library = person, family becomes a shared playlist* (2026-12-03 outline): a playlist could then widen a song's audience, which is exactly the consent problem.
+- *Visibility on the playlist only:* same problem.
+
+**Consequences:** every access check (`/songs`, `/play`, upload) changes from "role in library" to "owner, family member, or public-allowed", with `/play` still asked before every play (D52/D53), so a lowered visibility takes effect at once. The library partition (ARCHITECTURE "Data model") becomes per person, so family listings query each member's library. Plan: `.sprints/epic-11-libraries-playlists/SPRINTS.md`.
