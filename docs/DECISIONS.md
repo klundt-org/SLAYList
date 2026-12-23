@@ -790,3 +790,24 @@ The browser plays it straight from Blob Storage: it starts at once, range reques
 - *Visibility on the playlist only:* same problem.
 
 **Consequences:** every access check (`/songs`, `/play`, upload) changes from "role in library" to "owner, family member, or public-allowed", with `/play` still asked before every play (D52/D53), so a lowered visibility takes effect at once. The library partition (ARCHITECTURE "Data model") becomes per person, so family listings query each member's library. Plan: `.sprints/epic-11-libraries-playlists/SPRINTS.md`.
+
+## D55 — Song lifecycle: hide, restore, delete forever (keeps the original); writes are owner-scoped
+
+**Decision (Sprint 10.1, owner choice 2026-12-23):**
+- **Hide** (`POST /api/songs/{id}/deactivate`): the owning uploader or an admin. Sets `state=deactivated` and `deactivatedAt`. A hidden song vanishes from the list and `/play` returns 404, so it stops playing and leaves devices (D52/D53).
+- **Restore** (`POST /api/songs/{id}/restore`): admin only. Back to `ready` if a finished copy is recorded, otherwise `failed`, since a song hidden mid-transcode never got one. Clears `deactivatedAt`.
+- **Delete forever** (`DELETE /api/songs/{id}`): admin only, and only for a song that is already hidden, so nothing is destroyed in one tap. Deletes the **finished copy** and the **record**. The **original in `raw-uploads` is kept** (D28), so a deleted song can be rebuilt from the archive. Blob soft-delete also covers the finished copy for its retention window, and the nightly table backup (D33) holds the record for 30 days.
+- **Hidden songs are admin-only to read:** `includeDeactivated` is ignored for non-admins, and `GET /api/songs/{id}` is 404 for them.
+- **Writes are owner-scoped** (resolves the Sprint 4.2 BACKLOG open question): an uploader may change only their own songs, while an admin may change any song **in their library** (D20, never cross-library). `PATCH` no longer lets a non-admin change `state` or `deactivatedAt`; that goes through `/deactivate`.
+- **Transcoder:** a record deleted mid-job (hidden, then deleted, before the transcode finished) is treated like a changed record and skipped, not dead-lettered. The small orphaned finished copy is accepted, as in the existing D6 conflict note.
+
+**Why:** take-down must exist before anything can be shared beyond the family (D54, Epic 11). Keeping originals honours D28: the kids' creations are never destroyed, only removed from the app.
+
+**Rejected:**
+- *Delete everything, including the original:* contradicts D28 and is irreversible. The owner chose to keep it.
+- *One-step delete:* too easy to destroy a song by accident on a phone.
+- *Uploader restore:* restore is an admin action, keeping the hidden list admin-only. A kid who hides a song by mistake asks a parent.
+
+**Implementation:** `api/src/functions/songs.ts` (handlers, `canManage`, `visibleTo`), `api/src/songs/repo.ts` (`delete`), `api/src/songs/finishedStore.ts` (`deleteFinished`, `finished` container only), `frontend/src/songs/SongList.tsx`, `transcoder/src/storage.ts`.
+
+**Cross-references:** **D6**, **D20**, **D21** (`ownerOid` is the authz key), **D28**, **D32**, **D33**, **D45**, **D52**, **D53**, **D54**.

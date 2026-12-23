@@ -12,10 +12,13 @@ vi.mock('../auth.js', async (importOriginal) => {
   return { ...actual, getCaller: vi.fn() };
 });
 vi.mock('../songs/repo.js', () => ({ getSongsRepository: vi.fn() }));
+vi.mock('../songs/finishedStore.js', () => ({ deleteFinished: vi.fn() }));
 
 const { getCaller } = await import('../auth.js');
 const { getSongsRepository } = await import('../songs/repo.js');
-const { createSong, listSongs, getSong, updateSong } = await import('./songs.js');
+const { deleteFinished } = await import('../songs/finishedStore.js');
+const { createSong, listSongs, getSong, updateSong, deactivateSong, restoreSong, deleteSong } = await import('./songs.js');
+const mockDeleteFinished = vi.mocked(deleteFinished);
 
 const mockGetCaller = vi.mocked(getCaller);
 const mockGetRepo = vi.mocked(getSongsRepository);
@@ -25,13 +28,15 @@ type RepoMock = {
   get: ReturnType<typeof vi.fn>;
   list: ReturnType<typeof vi.fn>;
   update: ReturnType<typeof vi.fn>;
+  upsert: ReturnType<typeof vi.fn>;
+  delete: ReturnType<typeof vi.fn>;
 };
 
 let repo: RepoMock;
 
 function useRepo(): RepoMock {
-  const r: RepoMock = { create: vi.fn(), get: vi.fn(), list: vi.fn(), update: vi.fn() };
-  // The handlers only call these four methods; cast through unknown for the test double.
+  const r: RepoMock = { create: vi.fn(), get: vi.fn(), list: vi.fn(), update: vi.fn(), upsert: vi.fn(), delete: vi.fn() };
+  // The handlers only call these methods; cast through unknown for the test double.
   mockGetRepo.mockResolvedValue(r as unknown as Awaited<ReturnType<typeof getSongsRepository>>);
   return r;
 }
@@ -52,6 +57,22 @@ const ctx = { log: vi.fn() } as unknown as InvocationContext;
 
 const uploader: Caller = { ownerOid: 'oid-up', role: 'uploader' };
 const listener: Caller = { ownerOid: 'oid-ls', role: 'listener' };
+const admin: Caller = { ownerOid: 'oid-ad', role: 'admin' };
+
+/** A stored song (fake data per the public-repo hygiene rules). */
+function stored(over: Partial<Song> = {}): Song {
+  return {
+    id: 'song_x',
+    libraryId: 'slaylist-home',
+    title: 'Test Song',
+    ownerOid: 'oid-up',
+    ownerDisplayName: 'test-uploader@example.com',
+    state: 'ready',
+    createdAt: '2026-12-01T00:00:00Z',
+    blobPath: 'test-song_20261201-000000_abc123.m4a',
+    ...over,
+  };
+}
 
 beforeEach(() => {
   repo = useRepo();
@@ -114,11 +135,20 @@ describe('GET /api/songs (list)', () => {
     expect(repo.list).toHaveBeenCalledWith('slaylist-home', { includeDeactivated: false });
   });
 
-  it('passes includeDeactivated=true through from the query', async () => {
-    mockGetCaller.mockResolvedValue(uploader);
+  it('passes includeDeactivated=true through for an admin', async () => {
+    mockGetCaller.mockResolvedValue(admin);
     repo.list.mockResolvedValue([]);
     await listSongs(req({ query: { includeDeactivated: 'true' } }), ctx);
     expect(repo.list).toHaveBeenCalledWith('slaylist-home', { includeDeactivated: true });
+  });
+
+  it('ignores includeDeactivated for a non-admin (hidden songs are admin-only)', async () => {
+    for (const who of [uploader, listener]) {
+      mockGetCaller.mockResolvedValue(who);
+      repo.list.mockResolvedValue([]);
+      await listSongs(req({ query: { includeDeactivated: 'true' } }), ctx);
+      expect(repo.list).toHaveBeenLastCalledWith('slaylist-home', { includeDeactivated: false });
+    }
   });
 });
 
@@ -136,6 +166,14 @@ describe('GET /api/songs/{id} (read)', () => {
     const res = await getSong(req({ params: { id: 'song_x' } }), ctx);
     expect(res.status).toBe(200);
     expect(repo.get).toHaveBeenCalledWith('slaylist-home', 'song_x');
+  });
+
+  it('404 for a hidden song unless the caller is an admin', async () => {
+    repo.get.mockResolvedValue(stored({ state: 'deactivated' }));
+    mockGetCaller.mockResolvedValue(uploader);
+    expect((await getSong(req({ params: { id: 'song_x' } }), ctx)).status).toBe(404);
+    mockGetCaller.mockResolvedValue(admin);
+    expect((await getSong(req({ params: { id: 'song_x' } }), ctx)).status).toBe(200);
   });
 });
 
@@ -160,16 +198,181 @@ describe('PATCH /api/songs/{id} (update)', () => {
 
   it('404 when the record does not exist', async () => {
     mockGetCaller.mockResolvedValue(uploader);
-    repo.update.mockResolvedValue(null);
-    const res = await updateSong(req({ params: { id: 'missing' }, body: { state: 'ready' } }), ctx);
+    repo.get.mockResolvedValue(null);
+    const res = await updateSong(req({ params: { id: 'missing' }, body: { genre: 'pop' } }), ctx);
     expect(res.status).toBe(404);
+    expect(repo.update).not.toHaveBeenCalled();
   });
 
-  it('200 applies the patch and is library-scoped', async () => {
+  it('200 applies the patch to the uploader\'s own song, library-scoped', async () => {
     mockGetCaller.mockResolvedValue(uploader);
-    repo.update.mockResolvedValue({ id: 'song_x', state: 'ready' });
+    repo.get.mockResolvedValue(stored());
+    repo.update.mockResolvedValue(stored({ genre: 'pop' }));
+    const res = await updateSong(req({ params: { id: 'song_x' }, body: { genre: 'pop' } }), ctx);
+    expect(res.status).toBe(200);
+    expect(repo.update).toHaveBeenCalledWith('slaylist-home', 'song_x', { genre: 'pop' });
+  });
+
+  it('403 when an uploader edits someone else\'s song (owner-scoped since 10.1)', async () => {
+    mockGetCaller.mockResolvedValue(uploader);
+    repo.get.mockResolvedValue(stored({ ownerOid: 'oid-someone-else' }));
+    const res = await updateSong(req({ params: { id: 'song_x' }, body: { genre: 'pop' } }), ctx);
+    expect(res.status).toBe(403);
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+
+  it('an admin may edit any song in the library', async () => {
+    mockGetCaller.mockResolvedValue(admin);
+    repo.get.mockResolvedValue(stored({ ownerOid: 'oid-someone-else' }));
+    repo.update.mockResolvedValue(stored({ state: 'ready' }));
     const res = await updateSong(req({ params: { id: 'song_x' }, body: { state: 'ready' } }), ctx);
     expect(res.status).toBe(200);
-    expect(repo.update).toHaveBeenCalledWith('slaylist-home', 'song_x', { state: 'ready' });
+  });
+
+  it('400 when a non-admin tries to change the state through PATCH', async () => {
+    mockGetCaller.mockResolvedValue(uploader);
+    repo.get.mockResolvedValue(stored());
+    const res = await updateSong(req({ params: { id: 'song_x' }, body: { state: 'deactivated' } }), ctx);
+    expect(res.status).toBe(400);
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/songs/{id}/deactivate (Sprint 10.1)', () => {
+  const call = () => deactivateSong(req({ params: { id: 'song_x' } }), ctx);
+
+  it('401 / 403 for anonymous and listeners', async () => {
+    mockGetCaller.mockResolvedValue(null);
+    expect((await call()).status).toBe(401);
+    mockGetCaller.mockResolvedValue(listener);
+    expect((await call()).status).toBe(403);
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+
+  it('an uploader hides their own song', async () => {
+    mockGetCaller.mockResolvedValue(uploader);
+    repo.get.mockResolvedValue(stored());
+    repo.update.mockImplementation(async (_l: string, _i: string, patch: Partial<Song>) => stored(patch));
+    const res = await call();
+    expect(res.status).toBe(200);
+    expect((res.jsonBody as Song).state).toBe('deactivated');
+    const [lib, id, patch] = repo.update.mock.calls[0]!;
+    expect([lib, id]).toEqual(['slaylist-home', 'song_x']);
+    expect(patch.state).toBe('deactivated');
+    expect(typeof patch.deactivatedAt).toBe('string');
+  });
+
+  it('403 when an uploader tries to hide someone else\'s song', async () => {
+    mockGetCaller.mockResolvedValue(uploader);
+    repo.get.mockResolvedValue(stored({ ownerOid: 'oid-someone-else' }));
+    expect((await call()).status).toBe(403);
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+
+  it('an admin hides anyone\'s song', async () => {
+    mockGetCaller.mockResolvedValue(admin);
+    repo.get.mockResolvedValue(stored({ ownerOid: 'oid-someone-else' }));
+    repo.update.mockResolvedValue(stored({ state: 'deactivated' }));
+    expect((await call()).status).toBe(200);
+  });
+
+  it('is a no-op on an already hidden song (admin) and 404 for a non-admin', async () => {
+    repo.get.mockResolvedValue(stored({ state: 'deactivated' }));
+    mockGetCaller.mockResolvedValue(admin);
+    expect((await call()).status).toBe(200);
+    mockGetCaller.mockResolvedValue(uploader);
+    expect((await call()).status).toBe(404);
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+
+  it('404 when the song does not exist', async () => {
+    mockGetCaller.mockResolvedValue(admin);
+    repo.get.mockResolvedValue(null);
+    expect((await call()).status).toBe(404);
+  });
+});
+
+describe('POST /api/songs/{id}/restore (Sprint 10.1, admin)', () => {
+  const call = () => restoreSong(req({ params: { id: 'song_x' } }), ctx);
+
+  it('403 for uploaders (even the owner) and listeners', async () => {
+    for (const who of [uploader, listener]) {
+      mockGetCaller.mockResolvedValue(who);
+      expect((await call()).status).toBe(403);
+    }
+    expect(repo.upsert).not.toHaveBeenCalled();
+  });
+
+  it('brings a hidden song back to ready and drops deactivatedAt', async () => {
+    mockGetCaller.mockResolvedValue(admin);
+    repo.get.mockResolvedValue(stored({ state: 'deactivated', deactivatedAt: '2026-12-02T00:00:00Z' }));
+    const res = await call();
+    expect(res.status).toBe(200);
+    const saved = repo.upsert.mock.calls[0]![0] as Song;
+    expect(saved.state).toBe('ready');
+    expect(saved.deactivatedAt).toBeUndefined();
+  });
+
+  it('a hidden song with no finished copy comes back as failed', async () => {
+    mockGetCaller.mockResolvedValue(admin);
+    repo.get.mockResolvedValue(stored({ state: 'deactivated', blobPath: undefined }));
+    await call();
+    expect((repo.upsert.mock.calls[0]![0] as Song).state).toBe('failed');
+  });
+
+  it('409 when the song is not hidden', async () => {
+    mockGetCaller.mockResolvedValue(admin);
+    repo.get.mockResolvedValue(stored());
+    expect((await call()).status).toBe(409);
+    expect(repo.upsert).not.toHaveBeenCalled();
+  });
+});
+
+describe('DELETE /api/songs/{id} (Sprint 10.1, admin delete forever)', () => {
+  const call = () => deleteSong(req({ params: { id: 'song_x' } }), ctx);
+
+  it('403 for uploaders (even the owner) and listeners', async () => {
+    for (const who of [uploader, listener]) {
+      mockGetCaller.mockResolvedValue(who);
+      expect((await call()).status).toBe(403);
+    }
+    expect(repo.delete).not.toHaveBeenCalled();
+    expect(mockDeleteFinished).not.toHaveBeenCalled();
+  });
+
+  it('409 unless the song is hidden first (no one-tap delete)', async () => {
+    mockGetCaller.mockResolvedValue(admin);
+    repo.get.mockResolvedValue(stored());
+    expect((await call()).status).toBe(409);
+    expect(repo.delete).not.toHaveBeenCalled();
+    expect(mockDeleteFinished).not.toHaveBeenCalled();
+  });
+
+  it('deletes the finished copy and the record of a hidden song; never logs the blob name', async () => {
+    mockGetCaller.mockResolvedValue(admin);
+    const song = stored({ state: 'deactivated' });
+    repo.get.mockResolvedValue(song);
+    mockDeleteFinished.mockResolvedValue(true);
+    const res = await call();
+    expect(res.status).toBe(204);
+    expect(mockDeleteFinished).toHaveBeenCalledWith(song.blobPath);
+    expect(repo.delete).toHaveBeenCalledWith('slaylist-home', 'song_x');
+    const logged = vi.mocked(ctx.log).mock.calls.flat().join(' ');
+    expect(logged).not.toContain(song.blobPath!);
+    expect(logged).not.toContain(song.title);
+  });
+
+  it('skips the blob when there is no finished copy', async () => {
+    mockGetCaller.mockResolvedValue(admin);
+    repo.get.mockResolvedValue(stored({ state: 'deactivated', blobPath: undefined }));
+    expect((await call()).status).toBe(204);
+    expect(mockDeleteFinished).not.toHaveBeenCalled();
+    expect(repo.delete).toHaveBeenCalled();
+  });
+
+  it('404 when the song does not exist', async () => {
+    mockGetCaller.mockResolvedValue(admin);
+    repo.get.mockResolvedValue(null);
+    expect((await call()).status).toBe(404);
   });
 });

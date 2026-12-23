@@ -28,22 +28,26 @@ export type SongsState =
 export const POLL_MIN_MS = 5_000;
 export const POLL_MAX_MS = 30_000;
 
-export function useSongs(reloadKey = 0): SongsState {
+/**
+ * `includeHidden` (Sprint 10.1) asks for deactivated songs too. The API honours it for admins only;
+ * for anyone else it is ignored server-side.
+ */
+export function useSongs(reloadKey = 0, includeHidden = false): SongsState {
   const apiFetch = useApiFetch();
   const [state, setState] = useState<SongsState>({ status: 'loading' });
   // Bumped by the processing re-check timer; `poll.n` 0 = a foreground load.
   const [poll, setPoll] = useState({ n: 0, delay: POLL_MIN_MS });
 
-  // A new upload (reloadKey bump) restarts the back-off at its fastest.
+  // A new upload (reloadKey bump) or a filter change restarts the back-off at its fastest.
   useEffect(() => {
     setPoll({ n: 0, delay: POLL_MIN_MS });
-  }, [reloadKey]);
+  }, [reloadKey, includeHidden]);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const res = await apiFetch('/api/songs');
+        const res = await apiFetch(includeHidden ? '/api/songs?includeDeactivated=true' : '/api/songs');
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const body = (await res.json()) as { songs: Song[] };
         if (!cancelled) setState({ status: 'ready', songs: body.songs });
@@ -59,7 +63,7 @@ export function useSongs(reloadKey = 0): SongsState {
       cancelled = true;
     };
     // reloadKey bump re-runs the fetch (e.g. after an upload adds a record); poll.n re-checks.
-  }, [apiFetch, reloadKey, poll.n]);
+  }, [apiFetch, reloadKey, includeHidden, poll.n]);
 
   const anyProcessing = state.status === 'ready' && state.songs.some((s) => s.state === 'processing');
   useEffect(() => {

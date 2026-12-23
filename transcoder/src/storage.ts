@@ -81,7 +81,10 @@ export function createStorage(args: { accountName: string; credential?: TokenCre
         await table.updateEntity({ partitionKey: libraryId, rowKey: songId, ...patch }, 'Merge', { etag });
         return 'ok';
       } catch (err) {
-        if (statusOf(err) === 412) return 'conflict';
+        // 404 = the record was deleted mid-job (Sprint 10.1: an admin hid then deleted it). Same
+        // outcome as a change: skip quietly instead of dead-lettering and firing a failure alert.
+        const status = statusOf(err);
+        if (status === 412 || status === 404) return 'conflict';
         throw err;
       }
     },

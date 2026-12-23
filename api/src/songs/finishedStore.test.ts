@@ -3,7 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BlobClient } from '@azure/storage-blob';
-import { _resetFinishedCache, PLAYBACK_LINK_TTL_MIN, signFinished } from './finishedStore.js';
+import { _resetFinishedCache, deleteFinished, PLAYBACK_LINK_TTL_MIN, signFinished } from './finishedStore.js';
 
 // A syntactically valid, fake account key: SAS signing is a local HMAC, so no network is touched.
 const FAKE_CONN =
@@ -44,5 +44,23 @@ describe('signFinished (Sprint 8.1, D52)', () => {
   it('rethrows other storage errors', async () => {
     vi.spyOn(BlobClient.prototype, 'getProperties').mockRejectedValue(Object.assign(new Error('x'), { statusCode: 503 }));
     await expect(signFinished('a_20261202-000000_abc123.m4a')).rejects.toThrow();
+  });
+});
+
+describe('deleteFinished (Sprint 10.1)', () => {
+  it('deletes only from the finished container, never raw-uploads (D28)', async () => {
+    const urls: string[] = [];
+    vi.spyOn(BlobClient.prototype, 'deleteIfExists').mockImplementation(async function (this: BlobClient) {
+      urls.push(this.url);
+      return { succeeded: true } as never;
+    });
+    expect(await deleteFinished('a_20261202-000000_abc123.m4a')).toBe(true);
+    expect(urls).toHaveLength(1);
+    expect(new URL(urls[0]!).pathname).toBe('/finished/a_20261202-000000_abc123.m4a');
+  });
+
+  it('returns false when the copy was already gone', async () => {
+    vi.spyOn(BlobClient.prototype, 'deleteIfExists').mockResolvedValue({ succeeded: false } as never);
+    expect(await deleteFinished('gone.m4a')).toBe(false);
   });
 });
