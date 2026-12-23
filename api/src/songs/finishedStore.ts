@@ -44,6 +44,17 @@ export function _resetFinishedCache(): void {
   cached = null;
 }
 
+/**
+ * Delete one finished (playable) copy (Sprint 10.1, admin "delete forever"). Returns false if it was
+ * already gone. This module only ever opens the `finished` container, so it cannot reach the
+ * originals in `raw-uploads`, which are never deleted (D28). The finished copy is derivative and
+ * blob soft-delete keeps it recoverable for its retention window.
+ */
+export async function deleteFinished(blobName: string): Promise<boolean> {
+  const res = await container().getBlobClient(blobName).deleteIfExists();
+  return res.succeeded;
+}
+
 /** Sign a read link for one finished blob, or null if the blob doesn't exist. */
 export async function signFinished(blobName: string, now: Date = new Date()): Promise<SignedFinished | null> {
   const blob = container().getBlobClient(blobName);

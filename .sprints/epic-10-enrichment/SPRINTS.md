@@ -2,7 +2,7 @@
 
 Pull items from `docs/BACKLOG.md` and turn each into a sprint as prioritized. Suggested ordering:
 
-1. **Deactivate/soft-delete lifecycle UI** (do before Epic 11: take-down must exist before anything can go public) (uploader deactivates own; admin deactivates any; admin hard-delete; admin filter for deactivated, default off). Data model already supports it.
+1. ✅ **Deactivate/soft-delete lifecycle UI**: done in Sprint 10.1 (`10.1-deactivate-ui.md`, D55). (Done before Epic 11: take-down must exist before anything can go public) (uploader deactivates own; admin deactivates any; admin hard-delete; admin filter for deactivated, default off). Data model already supports it.
 2. **Playlists**: moved to **Epic 11** (D54: families, personal libraries, per-song visibility; playlists never widen access; public = any signed-in user).
 3. **Search** by title and genre.
 4. **Admin tooling**: bulk hard-delete of deactivated songs.

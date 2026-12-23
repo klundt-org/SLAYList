@@ -7,7 +7,20 @@
  *   POST   /api/songs       create a record            (uploader | admin)
  *   GET    /api/songs       list a library's records   (any signed-in role; hides `deactivated`)
  *   GET    /api/songs/{id}  read one record            (any signed-in role)
- *   PATCH  /api/songs/{id}  update a record            (uploader | admin)
+ *   PATCH  /api/songs/{id}  update a record            (owner uploader | admin)
+ *
+ * Sprint 10.1 — the hide / restore / delete-forever lifecycle (BACKLOG "Soft-delete / deactivate
+ * lifecycle UI"):
+ *
+ *   POST   /api/songs/{id}/deactivate  hide a song            (owner uploader | admin)
+ *   POST   /api/songs/{id}/restore     bring a hidden one back (admin)
+ *   DELETE /api/songs/{id}             delete a hidden song forever (admin)
+ *
+ * Writes are OWNER-scoped as well as role-scoped since 10.1: an uploader can change only their own
+ * songs, an admin any song in their library (resolves the Sprint 4.2 BACKLOG open question). Hidden
+ * (`deactivated`) songs are admin-only to read: everyone else gets 404, as if they were gone.
+ * "Delete forever" removes the record and the finished (playable) copy. The original upload in
+ * `raw-uploads` is NEVER deleted (D28), so a deleted song can still be rebuilt from the archive.
  *
  * Every handler authorizes SERVER-SIDE (getCaller validates the bearer token, 401 if absent/invalid;
  * callerHasRole gates writes, 403 otherwise) — never trusting the UI (InfoSec). Every handler is
@@ -22,7 +35,8 @@
 
 import { app, type HttpRequest, type HttpResponseInit, type InvocationContext } from '@azure/functions';
 import type { Role, Song, SongCreateInput, SongUpdateInput } from '@slaylist/shared';
-import { callerHasRole, getCaller } from '../auth.js';
+import { callerHasRole, getCaller, type Caller } from '../auth.js';
+import { deleteFinished } from '../songs/finishedStore.js';
 import { callerLibraryId } from '../songs/library.js';
 import { getSongsRepository } from '../songs/repo.js';
 import { newSongId } from '../songs/ids.js';
@@ -30,6 +44,20 @@ import { isAudioFormat, isSongState } from '../shared-runtime.js';
 
 const WRITE_ROLES: readonly Role[] = ['uploader', 'admin'];
 const READ_ROLES: readonly Role[] = ['listener', 'uploader', 'admin'];
+
+function isAdmin(caller: Caller): boolean {
+  return caller.role === 'admin';
+}
+
+/** Can this caller change this song? An admin: any song in their library. An uploader: only their own. */
+function canManage(caller: Caller, song: Song): boolean {
+  return isAdmin(caller) || (caller.role === 'uploader' && song.ownerOid === caller.ownerOid);
+}
+
+/** Hidden songs are visible to admins only; to everyone else they don't exist. */
+function visibleTo(caller: Caller, song: Song | null): song is Song {
+  return song !== null && (song.state !== 'deactivated' || isAdmin(caller));
+}
 
 function err(status: number, message: string): HttpResponseInit {
   return { status, jsonBody: { error: message } };
@@ -91,7 +119,8 @@ export async function listSongs(request: HttpRequest, context: InvocationContext
   if (!callerHasRole(caller, READ_ROLES)) return err(403, 'forbidden');
 
   const libraryId = callerLibraryId(caller);
-  const includeDeactivated = request.query.get('includeDeactivated') === 'true';
+  // Only an admin may see hidden songs; the flag is ignored for everyone else (Sprint 10.1).
+  const includeDeactivated = isAdmin(caller) && request.query.get('includeDeactivated') === 'true';
   const repo = await getSongsRepository();
   const songs = await repo.list(libraryId, { includeDeactivated });
   context.log(
@@ -110,7 +139,8 @@ export async function getSong(request: HttpRequest, context: InvocationContext):
   if (!id) return err(400, 'id is required');
   const libraryId = callerLibraryId(caller);
   const repo = await getSongsRepository();
-  const song = await repo.get(libraryId, id);
+  const found = await repo.get(libraryId, id);
+  const song = visibleTo(caller, found) ? found : null;
   context.log(`GET /api/songs/${id} ownerOid=${caller.ownerOid} libraryId=${libraryId} -> ${song ? 'found' : 'not found'}`);
   if (!song) return err(404, 'not found');
   return { status: 200, jsonBody: song };
@@ -172,9 +202,19 @@ export async function updateSong(request: HttpRequest, context: InvocationContex
   const result = buildUpdatePatch(body);
   if ('error' in result) return err(400, result.error);
   if (Object.keys(result.patch).length === 0) return err(400, 'no updatable fields provided');
+  // Hiding and restoring go through their own endpoints, so the rules live in one place (10.1).
+  if (!isAdmin(caller) && (result.patch.state !== undefined || result.patch.deactivatedAt !== undefined)) {
+    return err(400, 'use /deactivate to hide a song');
+  }
 
   const libraryId = callerLibraryId(caller);
   const repo = await getSongsRepository();
+  const existing = await repo.get(libraryId, id);
+  if (!visibleTo(caller, existing)) return err(404, 'not found');
+  if (!canManage(caller, existing)) {
+    context.log(`PATCH /api/songs/${id} ownerOid=${caller.ownerOid} libraryId=${libraryId} -> forbidden (not owner)`);
+    return err(403, 'forbidden');
+  }
   const updated = await repo.update(libraryId, id, result.patch);
   context.log(
     `PATCH /api/songs/${id} ownerOid=${caller.ownerOid} libraryId=${libraryId} fields=[${Object.keys(result.patch).join(',')}] -> ${updated ? 'updated' : 'not found'}`,
@@ -183,7 +223,82 @@ export async function updateSong(request: HttpRequest, context: InvocationContex
   return { status: 200, jsonBody: updated };
 }
 
+// --- POST /api/songs/{id}/deactivate (Sprint 10.1) ----------------------------------------------
+export async function deactivateSong(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
+  const caller = await getCaller(request);
+  if (!caller) return err(401, 'not authenticated');
+  if (!callerHasRole(caller, WRITE_ROLES)) return err(403, 'forbidden');
+
+  const id = request.params.id;
+  if (!id) return err(400, 'id is required');
+  const libraryId = callerLibraryId(caller);
+  const repo = await getSongsRepository();
+  const song = await repo.get(libraryId, id);
+  if (!visibleTo(caller, song)) return err(404, 'not found');
+  if (!canManage(caller, song)) {
+    context.log(`POST /api/songs/${id}/deactivate ownerOid=${caller.ownerOid} libraryId=${libraryId} -> forbidden (not owner)`);
+    return err(403, 'forbidden');
+  }
+  if (song.state === 'deactivated') return { status: 200, jsonBody: song }; // already hidden: no-op
+
+  const updated = await repo.update(libraryId, id, { state: 'deactivated', deactivatedAt: new Date().toISOString() });
+  context.log(`POST /api/songs/${id}/deactivate ownerOid=${caller.ownerOid} libraryId=${libraryId} from=${song.state} -> ${updated ? 'deactivated' : 'not found'}`);
+  if (!updated) return err(404, 'not found');
+  return { status: 200, jsonBody: updated };
+}
+
+// --- POST /api/songs/{id}/restore (Sprint 10.1, admin) -------------------------------------------
+export async function restoreSong(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
+  const caller = await getCaller(request);
+  if (!caller) return err(401, 'not authenticated');
+  if (!isAdmin(caller)) return err(403, 'forbidden');
+
+  const id = request.params.id;
+  if (!id) return err(400, 'id is required');
+  const libraryId = callerLibraryId(caller);
+  const repo = await getSongsRepository();
+  const song = await repo.get(libraryId, id);
+  if (!song) return err(404, 'not found');
+  if (song.state !== 'deactivated') return err(409, 'song is not hidden');
+
+  // Back to playable if a finished copy exists; otherwise `failed`, so the owner can upload it again.
+  // (A song hidden mid-transcode never got its finished copy recorded.) Replace, not Merge, so the
+  // stale `deactivatedAt` is dropped.
+  const restored: Song = { ...song, state: song.blobPath ? 'ready' : 'failed' };
+  delete restored.deactivatedAt;
+  await repo.upsert(restored);
+  context.log(`POST /api/songs/${id}/restore ownerOid=${caller.ownerOid} libraryId=${libraryId} -> ${restored.state}`);
+  return { status: 200, jsonBody: restored };
+}
+
+// --- DELETE /api/songs/{id} (Sprint 10.1, admin "delete forever") ------------------------------
+export async function deleteSong(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
+  const caller = await getCaller(request);
+  if (!caller) return err(401, 'not authenticated');
+  if (!isAdmin(caller)) return err(403, 'forbidden');
+
+  const id = request.params.id;
+  if (!id) return err(400, 'id is required');
+  const libraryId = callerLibraryId(caller);
+  const repo = await getSongsRepository();
+  const song = await repo.get(libraryId, id);
+  if (!song) return err(404, 'not found');
+  // Two steps on purpose: a song must be hidden before it can be deleted, so one tap can't destroy it.
+  if (song.state !== 'deactivated') return err(409, 'hide the song before deleting it');
+
+  // Finished copy first, then the record: if the record delete fails, a retry still finds it and the
+  // missing blob is a no-op. The original in `raw-uploads` is never touched (D28).
+  // D32: never log the blob name (it embeds the title slug).
+  const blobDeleted = song.blobPath ? await deleteFinished(song.blobPath) : false;
+  await repo.delete(libraryId, id);
+  context.log(`DELETE /api/songs/${id} ownerOid=${caller.ownerOid} libraryId=${libraryId} finishedDeleted=${blobDeleted} -> deleted`);
+  return { status: 204 };
+}
+
 app.http('songs-create', { methods: ['POST'], authLevel: 'anonymous', route: 'songs', handler: createSong });
 app.http('songs-list', { methods: ['GET'], authLevel: 'anonymous', route: 'songs', handler: listSongs });
 app.http('songs-get', { methods: ['GET'], authLevel: 'anonymous', route: 'songs/{id}', handler: getSong });
 app.http('songs-update', { methods: ['PATCH'], authLevel: 'anonymous', route: 'songs/{id}', handler: updateSong });
+app.http('songs-delete', { methods: ['DELETE'], authLevel: 'anonymous', route: 'songs/{id}', handler: deleteSong });
+app.http('songs-deactivate', { methods: ['POST'], authLevel: 'anonymous', route: 'songs/{id}/deactivate', handler: deactivateSong });
+app.http('songs-restore', { methods: ['POST'], authLevel: 'anonymous', route: 'songs/{id}/restore', handler: restoreSong });

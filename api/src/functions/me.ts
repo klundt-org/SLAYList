@@ -12,7 +12,7 @@ import { getCaller } from '../auth.js';
  * token (InfoSec: authorize server-side). It's the endpoint Sprint 3.4's "your role is X"
  * proof reads.
  *
- * Response is intentionally minimal: just the role (no name, no email). Logging per D32:
+ * Response is intentionally minimal: the role and the opaque `ownerOid` (no name, no email). Logging per D32:
  * `ownerOid` only -- never a display name.
  */
 export async function me(
@@ -24,7 +24,9 @@ export async function me(
     return { status: 401, jsonBody: { error: 'not authenticated' } };
   }
   context.log(`GET /api/me ownerOid=${caller.ownerOid} role=${caller.role ?? 'none'}`);
-  return { status: 200, jsonBody: { role: caller.role } };
+  // `ownerOid` is the opaque Entra object id (not PII, D21/D32). The UI uses it to know which songs
+  // are the caller's own (Sprint 10.1); the API still checks ownership itself on every write.
+  return { status: 200, jsonBody: { role: caller.role, ownerOid: caller.ownerOid } };
 }
 
 app.http('me', {

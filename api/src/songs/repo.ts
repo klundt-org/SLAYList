@@ -102,6 +102,21 @@ export class SongsRepository {
     await this.client.updateEntity(mergeEntity as SongEntity, 'Merge');
     return merged;
   }
+
+  /**
+   * Remove a record (Sprint 10.1, admin "delete forever"). Returns false if it was already gone, so
+   * a retry is harmless. Only the metadata row: the original upload in `raw-uploads` is never
+   * touched (D28), and the caller deletes the finished copy separately.
+   */
+  async delete(libraryId: string, id: string): Promise<boolean> {
+    try {
+      await this.client.deleteEntity(libraryId, id);
+      return true;
+    } catch (err) {
+      if (err instanceof RestError && err.statusCode === 404) return false;
+      throw err;
+    }
+  }
 }
 
 // --- Factory: build a repository from the environment's storage connection string. ---

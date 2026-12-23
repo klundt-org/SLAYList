@@ -24,6 +24,7 @@ type ClientMock = {
   getEntity: ReturnType<typeof vi.fn>;
   listEntities: ReturnType<typeof vi.fn>;
   updateEntity: ReturnType<typeof vi.fn>;
+  deleteEntity: ReturnType<typeof vi.fn>;
 };
 
 /** Build a mock TableClient with just the methods SongsRepository uses. */
@@ -37,6 +38,7 @@ function mockClient(over: Partial<ClientMock> = {}) {
     getEntity: vi.fn(),
     listEntities: vi.fn().mockReturnValue(empty()),
     updateEntity: vi.fn().mockResolvedValue({}),
+    deleteEntity: vi.fn().mockResolvedValue({}),
     ...over,
   };
   return { client, repo: new SongsRepository(client as unknown as TableClient) };
@@ -79,6 +81,14 @@ describe('SongsRepository', () => {
     const notFound = new RestError('not found', { statusCode: 404 });
     const { repo } = mockClient({ getEntity: vi.fn().mockRejectedValue(notFound) });
     expect(await repo.get('slaylist-home', 'missing')).toBeNull();
+  });
+
+  it('delete() removes the row in the library partition; false when already gone (Sprint 10.1)', async () => {
+    const { client, repo } = mockClient();
+    expect(await repo.delete('slaylist-home', 'song_x')).toBe(true);
+    expect(client.deleteEntity).toHaveBeenCalledWith('slaylist-home', 'song_x');
+    const gone = mockClient({ deleteEntity: vi.fn().mockRejectedValue(new RestError('nf', { statusCode: 404 })) });
+    expect(await gone.repo.delete('slaylist-home', 'song_x')).toBe(false);
   });
 
   it('get() rethrows non-404 errors', async () => {

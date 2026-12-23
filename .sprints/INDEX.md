@@ -155,4 +155,5 @@ The core loop (4→5→6→7) is split into separately-testable layers on purpos
 - **Exit:** uploaders own their libraries and share with family by default; parents control kids going public; playlists share without widening access; public playlists are searchable.
 
 ### Epic 10+ — Enrichment
-- ⬜ Pull from `docs/BACKLOG.md` as prioritized: playlists, search, admin tools, deactivate UI, budget tuning, PWA manifest polish, custom domain, then (much later) Android wrapper, CDN, DB upgrade, multi-library (D19/D20).
+- ✅ 10.1 Hide / restore / delete forever (D55; delete keeps the original upload, D28; writes now owner-scoped) — `epic-10-enrichment/10.1-deactivate-ui.md`
+- ⬜ Pull from `docs/BACKLOG.md` as prioritized: search, admin bulk cleanup, budget tuning, PWA manifest polish, custom domain, then (much later) Android wrapper, CDN, DB upgrade, multi-library (D19/D20).

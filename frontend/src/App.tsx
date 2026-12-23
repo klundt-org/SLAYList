@@ -8,8 +8,8 @@ import { loginRequest } from './auth/msalConfig.js';
 import { useApiFetch } from './api/client.js';
 import type { Song } from '@slaylist/shared';
 import { Player } from './player/Player.js';
-import { clearDeviceAudio } from './player/audioCache.js';
-import { SongList } from './songs/SongList.js';
+import { clearDeviceAudio, forgetSong } from './player/audioCache.js';
+import { SongList, type SongAction } from './songs/SongList.js';
 import { UploadForm } from './upload/UploadForm.js';
 
 /**
@@ -96,10 +96,18 @@ function SignOutButton() {
 
 /** Signed-in view: songs + player first (the point of the app), then upload for uploaders. */
 function SignedInApp() {
-  const role = useRole();
+  const { role, ownerOid } = useRole();
   const health = useHealth();
   const [reloadKey, setReloadKey] = useState(0);
   const [playing, setPlaying] = useState<Song | null>(null);
+  const [showHidden, setShowHidden] = useState(false);
+
+  // Sprint 10.1: a song that was just hidden or deleted stops playing and leaves the device (D53).
+  function onSongChanged(song: Song, action: SongAction) {
+    if (action === 'restore') return;
+    if (playing?.id === song.id) setPlaying(null);
+    void forgetSong(song.id);
+  }
 
   // 'loading' | 'error' | 'none' are UI states, not real roles (roles are listener/uploader/admin).
   const isRealRole = role !== 'loading' && role !== 'error' && role !== 'none';
@@ -124,7 +132,20 @@ function SignedInApp() {
       {isRealRole && (
         <section className="songs">
           <h2>Songs</h2>
-          <SongList reloadKey={reloadKey} onPlay={setPlaying} playingId={playing?.id} />
+          {role === 'admin' && (
+            <label className="show-hidden">
+              <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} />
+              Show hidden songs
+            </label>
+          )}
+          <SongList
+            reloadKey={reloadKey}
+            onPlay={setPlaying}
+            playingId={playing?.id}
+            viewer={{ role, ownerOid }}
+            includeHidden={role === 'admin' && showHidden}
+            onChanged={onSongChanged}
+          />
           <Player song={playing} />
         </section>
       )}
@@ -143,11 +164,13 @@ function SignedInApp() {
 
 /**
  * Read GET /api/me (through the shared authenticated client) to resolve the caller's role.
- * Returns the role string, or a UI sentinel ('loading' | 'error' | 'none').
+ * Returns the role string, or a UI sentinel ('loading' | 'error' | 'none'), plus the caller's
+ * opaque `ownerOid` (Sprint 10.1: used to offer "Hide" on their own songs).
  */
-function useRole(): string {
+function useRole(): { role: string; ownerOid?: string } {
   const apiFetch = useApiFetch();
   const [role, setRole] = useState<string>('loading');
+  const [ownerOid, setOwnerOid] = useState<string | undefined>(undefined);
 
   useEffect(() => {
     let cancelled = false;
@@ -157,9 +180,10 @@ function useRole(): string {
         if (!res.ok) {
           throw new Error(`HTTP ${res.status}`);
         }
-        const body = (await res.json()) as { role?: string | null };
+        const body = (await res.json()) as { role?: string | null; ownerOid?: string };
         if (!cancelled) {
           setRole(body.role ?? 'none');
+          setOwnerOid(typeof body.ownerOid === 'string' ? body.ownerOid : undefined);
         }
       } catch (err) {
         if (err instanceof InteractionRequiredAuthError) return; // a redirect is in flight
@@ -175,7 +199,7 @@ function useRole(): string {
     };
   }, [apiFetch]);
 
-  return role;
+  return { role, ownerOid };
 }
 
 function useHealth(): HealthState {
