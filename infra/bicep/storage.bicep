@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Storage module — single account holding blobs (raw-uploads + finished + _test-artifacts),
-// the Songs table, and the work + poison queues. Plus three diagnostic settings (blob/table/queue)
+// the Songs table, the family tables (People/Families/FamilyMembers, Sprint 11.1), and the
+// work + poison queues. Plus three diagnostic settings (blob/table/queue)
 // streaming into the LAW per D24.
 //
 // Decisions referenced:
@@ -155,6 +156,17 @@ resource songsTable 'Microsoft.Storage/storageAccounts/tableServices/tables@2023
   name: 'Songs'
   properties: {}
 }
+
+// --- Sprint 11.1 (D54/D56): family tables. App data, so they live beside Songs in this env's own
+// account (dev and prod never share data). People = who has signed in; Families = the family;
+// FamilyMembers = Parent/Guardian or kid, invited or active.
+resource familyTables 'Microsoft.Storage/storageAccounts/tableServices/tables@2023-05-01' = [
+  for name in ['People', 'Families', 'FamilyMembers']: {
+    parent: tableService
+    name: name
+    properties: {}
+  }
+]
 
 // --- Queue service: work + poison pair (D6 hand-rolled DLQ) ---
 resource queueService 'Microsoft.Storage/storageAccounts/queueServices@2023-05-01' = {

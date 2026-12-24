@@ -97,6 +97,11 @@ describe('mapClaims', () => {
   it('null role when the roles array is empty', () =>
     expect(mapClaims({ oid: 'x', roles: [] })).toEqual({ ownerOid: 'x', role: null }));
   it('null when oid is missing', () => expect(mapClaims({ roles: ['admin'] })).toBeNull());
+  it('carries the display name from name, else preferred_username (Sprint 11.1)', () => {
+    expect(mapClaims({ oid: 'x', roles: [], name: ' Test Person ' })?.displayName).toBe('Test Person');
+    expect(mapClaims({ oid: 'x', roles: [], preferred_username: 'test@example.com' })?.displayName).toBe('test@example.com');
+    expect(mapClaims({ oid: 'x', roles: [], name: '' })).toEqual({ ownerOid: 'x', role: null });
+  });
 });
 
 describe('callerHasRole', () => {

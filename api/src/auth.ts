@@ -23,7 +23,8 @@
  * single source of truth without becoming a runtime dependency of the deployed function.
  *
  * PII discipline (D32): the only identity field used for authz/logging is `ownerOid` (the
- * opaque, stable Entra object id, D21). Never read or log displayName / email.
+ * opaque, stable Entra object id, D21). Since Sprint 11.1 the token's display name is read into
+ * `Caller.displayName`, solely to record the People row; it is never logged or used for authz.
  */
 
 import type { HttpRequest } from '@azure/functions';
@@ -35,6 +36,12 @@ export interface Caller {
   ownerOid: string;
   /** The caller's app role from the token's `roles` claim, or null if none is present. */
   role: Role | null;
+  /**
+   * Sprint 11.1: the account's name from the token (`name`, else `preferred_username`), present only
+   * when the token carries one. Used ONLY to record the People row a Parent/Guardian picks from.
+   * PII (D21/D32): never log it, never use it for authz.
+   */
+  displayName?: string;
 }
 
 // --- Config from app settings (wired by the deploy workflow). Single-tenant (D2). ---
@@ -80,7 +87,10 @@ export function mapClaims(payload: JWTPayload): Caller | null {
   // any callerHasRole check.
   const roles = Array.isArray(payload.roles) ? payload.roles : [];
   const role = (typeof roles[0] === 'string' ? roles[0] : null) as Role | null;
-  return { ownerOid, role };
+  const caller: Caller = { ownerOid, role };
+  const name = [payload.name, payload.preferred_username].find((v): v is string => typeof v === 'string' && v.trim() !== '');
+  if (name) caller.displayName = name.trim();
+  return caller;
 }
 
 /**

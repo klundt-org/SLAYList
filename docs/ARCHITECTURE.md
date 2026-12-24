@@ -106,6 +106,18 @@ The record above persists to the `Songs` table with **`PartitionKey = libraryId`
 
 Making the library the partition is deliberate: library-scoping (D20) becomes **structural** — a query always names one `PartitionKey`, so it can only see one library's records — and the primary "list all songs in a library" read (Epic 4.3, Epic 8) is a single-partition query, the cheapest Table Storage offers. Reserved names (`PartitionKey`/`RowKey`/`Timestamp`/`ETag`) are Azure's; our `createdAt` is a separate app field from the system `Timestamp`. Rejected alternatives (`PartitionKey = ownerOid`, a single constant partition, composite state-in-key) are in D45. The data-access code lands in Sprint 4.2.
 
+### Family tables (D56, Sprint 11.1)
+
+Families are app data in three more tables in the same storage account:
+
+| Table | PartitionKey | RowKey | Holds |
+|---|---|---|---|
+| `People` | `person` | Entra `oid` | display name, first/last seen (written by `GET /api/me`, so a signed-in person can be invited) |
+| `Families` | `family` | `familyId` (`fam_…`) | name, creator, created time |
+| `FamilyMembers` | `familyId` | member `oid` | `guardian`/`kid`, `invited`/`active`, nickname, the kid's public setting, inviter |
+
+Members join only by accepting an invite. A kid's effective public setting is the strictest across their active families. Until 11.2 these tables change nothing about who can see or play a song. Today they only supply the nickname shown on songs.
+
 ## Audio format
 
 **Decided in Sprint 6.1: AAC in an `.m4a` container at 160 kbps** is the single, consistent output (D9 resolution). Opus (smaller, open) was the original preference, but AAC/.m4a plays everywhere — including the older Apple devices the kids use — and the size difference doesn't matter at family scale. The input allowlist stays permissive (mp3/wav/m4a/flac/ogg/opus); the transcoder converts every upload to the one output with ffmpeg's built-in `aac` encoder (D27). Switching to Opus later is a one-constant change in `shared` (`OUTPUT_FORMAT`) plus a re-transcode from the kept originals (D28); `libopus` stays in the image for that reason.

@@ -37,6 +37,8 @@ import { app, type HttpRequest, type HttpResponseInit, type InvocationContext } 
 import type { Role, Song, SongCreateInput, SongUpdateInput } from '@slaylist/shared';
 import { callerHasRole, getCaller, type Caller } from '../auth.js';
 import { deleteFinished } from '../songs/finishedStore.js';
+import { getFamiliesRepository } from '../families/repo.js';
+import { familyNicknames } from '../families/nicknames.js';
 import { callerLibraryId } from '../songs/library.js';
 import { getSongsRepository } from '../songs/repo.js';
 import { newSongId } from '../songs/ids.js';
@@ -123,6 +125,18 @@ export async function listSongs(request: HttpRequest, context: InvocationContext
   const includeDeactivated = isAdmin(caller) && request.query.get('includeDeactivated') === 'true';
   const repo = await getSongsRepository();
   const songs = await repo.list(libraryId, { includeDeactivated });
+  // Sprint 11.1: show family nicknames in place of account names. Best effort: a families hiccup
+  // must never break the song list.
+  try {
+    const nicknames = await familyNicknames(await getFamiliesRepository(), caller.ownerOid);
+    for (const s of songs) {
+      const n = nicknames.get(s.ownerOid);
+      if (n) s.ownerNickname = n;
+    }
+  } catch (e) {
+    const code = (e as { statusCode?: unknown } | null)?.statusCode;
+    context.warn(`GET /api/songs ownerOid=${caller.ownerOid} nicknames-failed status=${typeof code === 'number' ? code : 'unknown'}`);
+  }
   context.log(
     `GET /api/songs ownerOid=${caller.ownerOid} libraryId=${libraryId} count=${songs.length} includeDeactivated=${includeDeactivated}`,
   );

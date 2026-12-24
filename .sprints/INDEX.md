@@ -146,7 +146,7 @@ The core loop (4→5→6→7) is split into separately-testable layers on purpos
 - **Exit:** clean dev→prod flow; kids use prod URL.
 
 ### Epic 11 — Families, personal libraries & playlists (revised 2026-12-19, D54; see `epic-11-libraries-playlists/SPRINTS.md`)
-- ⬜ 11.1 Families (parent/kid members, per-kid public setting; app data in Table Storage)
+- ✅ 11.1 Families (Parent/Guardian and kid members who accept an invite; per-kid public setting, strictest wins; app data in Table Storage; D56)
 - ⬜ 11.2 Personal libraries + per-song visibility (just me / family (default) / family + public); move today's songs; access-check rewrite (supersedes D19/D20 at close)
 - ⬜ 11.3 Playlists: just me / family / specific people / public (= any signed-in user, never anonymous); a playlist never widens a song's access
 - ⬜ 11.4 Parent approval + take-down for public

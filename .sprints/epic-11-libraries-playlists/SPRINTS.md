@@ -36,7 +36,7 @@
 - Making a playlist public warns its owner which songs won't show to others.
 
 ## Sprint outline (to be detailed at /start-sprint)
-- **11.1 Families** — family and membership tables; parent/kid; the per-kid public setting; seed today's family; a simple family page for parents and the admin.
+- ✅ **11.1 Families** — family and membership tables; Parent/Guardian and kid; the per-kid public setting; a simple family page for Parent/Guardians and the admin. *Built differently from this outline (owner, 2026-12-24): no seed script. The admin creates the family in the app, so no names go in the repo, and members join only by accepting an invite. See `11.1-families.md` and D56.*
 - **11.2 Personal libraries + song visibility** — library per uploader (created on first upload); move today's songs into their uploaders' libraries as **Family** (nothing anyone can see changes); the upload form and "my songs" get the visibility choice; rewrite every access check (`/songs`, `/play`, upload) from "role in library" to "owner, family member, or public-allowed". Close-sprint updates the CLAUDE.md `libraryId`/library-scoped-authz guardrails in place (supersede, never delete).
 - **11.3 Playlists** — create, rename, order, delete; just me / family / specific people / public; the narrowing rule enforced server-side; a playlists page; play a playlist straight through.
 - **11.4 Parent approval** — the kid's request, the parent's approve/decline, and the take-down path (uploader, parent or admin can pull a song from public at any time).

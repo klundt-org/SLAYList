@@ -6,8 +6,20 @@ import {
   AUDIO_FORMATS as SHARED_FORMATS,
   DEFAULT_LIBRARY_ID as SHARED_LIBRARY_ID,
   SONG_STATES as SHARED_STATES,
+  MEMBER_KINDS as SHARED_KINDS,
+  PUBLIC_SHARING as SHARED_SHARING,
 } from '@slaylist/shared';
-import { AUDIO_FORMATS, DEFAULT_LIBRARY_ID, SONG_STATES, isAudioFormat, isSongState } from './shared-runtime.js';
+import {
+  AUDIO_FORMATS,
+  DEFAULT_LIBRARY_ID,
+  MEMBER_KINDS,
+  PUBLIC_SHARING,
+  SONG_STATES,
+  isAudioFormat,
+  isMemberKind,
+  isPublicSharing,
+  isSongState,
+} from './shared-runtime.js';
 
 /**
  * Drift guard for the runtime mirror (D46). The API can't import @slaylist/shared's runtime values
@@ -38,5 +50,19 @@ describe('shared-runtime mirror stays identical to @slaylist/shared (D46)', () =
     for (const f of SHARED_FORMATS) expect(isAudioFormat(f)).toBe(true);
     expect(isAudioFormat('mp3')).toBe(false);
     expect(isAudioFormat(undefined)).toBe(false);
+  });
+});
+
+describe('family mirrors stay identical to @slaylist/shared (Sprint 11.1, D46)', () => {
+  it('MEMBER_KINDS and PUBLIC_SHARING match shared exactly, in order', () => {
+    expect(MEMBER_KINDS).toEqual([...SHARED_KINDS]);
+    expect(PUBLIC_SHARING).toEqual([...SHARED_SHARING]);
+  });
+
+  it('the guards accept the shared values and reject others', () => {
+    for (const k of SHARED_KINDS) expect(isMemberKind(k)).toBe(true);
+    for (const p of SHARED_SHARING) expect(isPublicSharing(p)).toBe(true);
+    expect(isMemberKind('parent')).toBe(false);
+    expect(isPublicSharing('yes')).toBe(false);
   });
 });

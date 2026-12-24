@@ -128,7 +128,7 @@ export function SongList({
               <div className="song-main">
                 <span className="song-title">{song.title}</span>
                 <span className="song-meta">
-                  <span className="song-owner">{song.ownerDisplayName}</span>
+                  <span className="song-owner">{song.ownerNickname || song.ownerDisplayName}</span>
                   {song.genre && <span className="song-genre">{song.genre}</span>}
                 </span>
                 {(canHide(song, viewer) || (hidden && isAdmin)) && (

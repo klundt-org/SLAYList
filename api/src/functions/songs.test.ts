@@ -13,6 +13,8 @@ vi.mock('../auth.js', async (importOriginal) => {
 });
 vi.mock('../songs/repo.js', () => ({ getSongsRepository: vi.fn() }));
 vi.mock('../songs/finishedStore.js', () => ({ deleteFinished: vi.fn() }));
+const families = vi.hoisted(() => ({ listMembershipsOf: vi.fn(async () => [] as unknown[]), listMembers: vi.fn(async () => [] as unknown[]) }));
+vi.mock('../families/repo.js', () => ({ getFamiliesRepository: vi.fn(async () => families) }));
 
 const { getCaller } = await import('../auth.js');
 const { getSongsRepository } = await import('../songs/repo.js');
@@ -53,7 +55,7 @@ function req(opts: { body?: unknown; bad?: boolean; query?: Record<string, strin
   } as unknown as HttpRequest;
 }
 
-const ctx = { log: vi.fn() } as unknown as InvocationContext;
+const ctx = { log: vi.fn(), warn: vi.fn() } as unknown as InvocationContext;
 
 const uploader: Caller = { ownerOid: 'oid-up', role: 'uploader' };
 const listener: Caller = { ownerOid: 'oid-ls', role: 'listener' };
@@ -133,6 +135,30 @@ describe('GET /api/songs (list)', () => {
     expect(res.status).toBe(200);
     expect((res.jsonBody as { songs: unknown[] }).songs).toHaveLength(1);
     expect(repo.list).toHaveBeenCalledWith('slaylist-home', { includeDeactivated: false });
+  });
+
+  it('adds family nicknames for people in the caller\'s active families (Sprint 11.1)', async () => {
+    mockGetCaller.mockResolvedValue(listener);
+    repo.list.mockResolvedValue([stored({ ownerOid: 'oid-kid' }), stored({ id: 'song_y', ownerOid: 'oid-stranger' })]);
+    families.listMembershipsOf.mockResolvedValueOnce([{ familyId: 'fam_1', oid: 'oid-ls', status: 'active' }]);
+    families.listMembers.mockResolvedValueOnce([
+      { familyId: 'fam_1', oid: 'oid-kid', status: 'active', nickname: 'Kiddo' },
+      { familyId: 'fam_1', oid: 'oid-ls', status: 'active' },
+    ]);
+    const res = await listSongs(req(), ctx);
+    const songs = (res.jsonBody as { songs: Song[] }).songs;
+    expect(songs[0]!.ownerNickname).toBe('Kiddo');
+    expect(songs[1]!.ownerNickname).toBeUndefined();
+    expect(vi.mocked(ctx.log).mock.calls.flat().join(' ')).not.toContain('Kiddo');
+  });
+
+  it('still lists songs when the families lookup fails', async () => {
+    mockGetCaller.mockResolvedValue(listener);
+    repo.list.mockResolvedValue([stored()]);
+    families.listMembershipsOf.mockRejectedValueOnce(Object.assign(new Error('boom'), { statusCode: 503 }));
+    const res = await listSongs(req(), ctx);
+    expect(res.status).toBe(200);
+    expect(ctx.warn).toHaveBeenCalled();
   });
 
   it('passes includeDeactivated=true through for an admin', async () => {
