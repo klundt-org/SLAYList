@@ -11,6 +11,7 @@ import { Player } from './player/Player.js';
 import { clearDeviceAudio, forgetSong } from './player/audioCache.js';
 import { SongList, type SongAction } from './songs/SongList.js';
 import { UploadForm } from './upload/UploadForm.js';
+import { FamilyPage, InviteBanner, useFamilies } from './family/FamilyPage.js';
 
 /**
  * Sprint 3.4 — the login gate + role proof.
@@ -101,6 +102,10 @@ function SignedInApp() {
   const [reloadKey, setReloadKey] = useState(0);
   const [playing, setPlaying] = useState<Song | null>(null);
   const [showHidden, setShowHidden] = useState(false);
+  // Sprint 11.1: two views, Songs (the point of the app) and Family.
+  const [view, setView] = useState<'songs' | 'family'>('songs');
+  const families = useFamilies();
+  const refreshSongs = () => setReloadKey((k) => k + 1); // nicknames may have changed
 
   // Sprint 10.1: a song that was just hidden or deleted stops playing and leaves the device (D53).
   function onSongChanged(song: Song, action: SongAction) {
@@ -126,11 +131,29 @@ function SignedInApp() {
         </p>
       )}
 
+      {isRealRole && <InviteBanner load={families.load} reload={families.reload} onJoined={refreshSongs} />}
+
+      {isRealRole && (
+        <nav className="view-switch" aria-label="Views">
+          <button type="button" aria-pressed={view === 'songs'} onClick={() => setView('songs')}>
+            Songs
+          </button>
+          <button type="button" aria-pressed={view === 'family'} onClick={() => setView('family')}>
+            Family
+          </button>
+        </nav>
+      )}
+
+      {isRealRole && view === 'family' && (
+        <FamilyPage load={families.load} reload={families.reload} role={role} ownerOid={ownerOid} onChanged={refreshSongs} />
+      )}
+
       {/* The song list reads real metadata (Sprint 4.3). Only shown once a real role resolves —
           an account with no role gets 403 from /api/songs, so there's nothing to list.
-          Sprint 8.3: the player comes after the list so it can stick to the bottom of the screen. */}
+          Sprint 8.3: the player comes after the list so it can stick to the bottom of the screen.
+          Sprint 11.1: kept mounted (hidden) on the Family view so the list keeps its state. */}
       {isRealRole && (
-        <section className="songs">
+        <section className="songs" hidden={view !== 'songs'}>
           <h2>Songs</h2>
           {role === 'admin' && (
             <label className="show-hidden">
@@ -146,12 +169,14 @@ function SignedInApp() {
             includeHidden={role === 'admin' && showHidden}
             onChanged={onSongChanged}
           />
-          <Player song={playing} />
         </section>
       )}
 
       {/* Upload form (Sprint 5.2) — uploader/admin only (the API enforces the role too). */}
-      {canUpload && <UploadForm onUploaded={() => setReloadKey((k) => k + 1)} />}
+      {canUpload && view === 'songs' && <UploadForm onUploaded={() => setReloadKey((k) => k + 1)} />}
+
+      {/* Sprint 11.1: outside the views, so it stays on screen (and pausable) on the Family view. */}
+      {isRealRole && <Player song={playing} />}
 
       {import.meta.env.DEV && (
         <p>

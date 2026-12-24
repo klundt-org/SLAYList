@@ -19,3 +19,4 @@ import './functions/me.js';
 import './functions/songs.js';
 import './functions/play.js';
 import './functions/upload.js';
+import './functions/families.js';

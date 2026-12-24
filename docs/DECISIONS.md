@@ -771,7 +771,7 @@ The browser plays it straight from Blob Storage: it starts at once, range reques
 
 ## D54 — Families, personal libraries and per-song visibility (planned for Epic 11; will supersede D19/D20 when built)
 
-**Status: accepted 2026-12-19 (owner decision), not yet built.** D19 (one library, `'slaylist-home'`) and D20 (authz = role within a library) **stay in force until Sprint 11.2 ships**. At that close, D19/D20 and the CLAUDE.md guardrails that cite them are superseded in place, never deleted. This entry also replaces the 2026-12-03 Epic 11 outline ("library = person, the family library becomes a shared playlist").
+**Status: accepted 2026-12-19 (owner decision). Families built in Sprint 11.1 (see D56); libraries and visibility not yet built.** D19 (one library, `'slaylist-home'`) and D20 (authz = role within a library) **stay in force until Sprint 11.2 ships**. At that close, D19/D20 and the CLAUDE.md guardrails that cite them are superseded in place, never deleted. This entry also replaces the 2026-12-03 Epic 11 outline ("library = person, the family library becomes a shared playlist").
 
 **Decision:**
 - **Families** are groups of people; each member is a **parent** or a **kid**. They live in Table Storage (D3) as app data, managed in the app by parents and the site admin. Built for one family; the model allows several per person later.
@@ -811,3 +811,31 @@ The browser plays it straight from Blob Storage: it starts at once, range reques
 **Implementation:** `api/src/functions/songs.ts` (handlers, `canManage`, `visibleTo`), `api/src/songs/repo.ts` (`delete`), `api/src/songs/finishedStore.ts` (`deleteFinished`, `finished` container only), `frontend/src/songs/SongList.tsx`, `transcoder/src/storage.ts`.
 
 **Cross-references:** **D6**, **D20**, **D21** (`ownerOid` is the authz key), **D28**, **D32**, **D33**, **D45**, **D52**, **D53**, **D54**.
+
+## D56 — Families: invite and accept, Parent/Guardian and kid, strictest public setting wins
+
+**Decision (Sprint 11.1, owner choices 2026-12-24).** This builds the families part of D54. D19/D20 are unchanged until 11.2.
+- **Consent:** a Parent/Guardian (or the admin) *invites* someone. The person is `invited` and nothing about them changes until they tap **Join**. **No thanks** removes the invite. In the owner's words, without consent "we could just start adding anyone."
+- **Two member types:** **Parent/Guardian** (`guardian`) and **Kid** (`kid`). D54 said "parent"; the owner chose "Parent/Guardian". Being a Parent/Guardian is family data and is separate from the Entra role: a Parent/Guardian can be a listener, and a kid can be an uploader.
+- **Who manages a family:** its active Parent/Guardians, plus the site admin for any family (D54: "managed in the app by parents and the site admin"). A family always keeps at least one active Parent/Guardian, so the last one can't leave, be removed or be made a kid (409).
+- **The kid's public setting:** *not allowed* (default) / *with my approval* / *allowed*, set per family. **When a kid is in several families, the strictest setting wins.** In the owner's words (lightly edited): adults and kids can belong to more than one family. Parent/Guardians set whether a kid may share songs on public playlists. If a kid is allowed in one family and not in another, we can't allow it both ways, so for safety the strictest setting applies. If that isn't acceptable, the kid would need to leave the family with the stricter setting. Only *active* memberships count, so a pending invite can't restrict a kid. The setting is recorded now and takes effect with public playlists (11.3/11.4).
+- **Nicknames:** a Parent/Guardian sets a member's nickname. Songs carry it as `ownerNickname` in API responses (never stored on the song), shown to people in the uploader's families.
+- **Storage:** three Table Storage tables (D3):
+  - `People` (PK `person`, RK oid): the display name, recorded by `GET /api/me` so people who have signed in can be invited.
+  - `Families` (PK `family`, RK familyId): name, creator, creation time.
+  - `FamilyMembers` (PK familyId, RK oid): kind, status, nickname, setting, inviter.
+  - "Which families am I in" is a RowKey scan, which is fine at family scale.
+- **No seed script:** the admin creates the family in the app, so no family names are ever written to the repo (D17).
+- **Who can see the people list:** only the admin and active Parent/Guardians. An invitee sees only themselves and who invited them until they join.
+
+**Rejected:**
+- *Adding members directly, without consent:* the owner's objection above.
+- *A seed script for today's family:* it would put names in a public repo.
+- *Entra groups:* see D54.
+- *Most permissive or per-family settings for a kid in several families:* a looser family could then publish what a stricter one forbids.
+
+**Known limit (for 11.5):** the invite picker lists everyone who has signed in. That is fine while sign-in is restricted to assigned accounts (D44). Once open sign-up exists it would expose strangers, so 11.5 must replace it (for example, invite by exact email or by code). BACKLOG tracks this.
+
+**Implementation:** `api/src/families/` (`repo.ts`, `rules.ts`, `nicknames.ts`), `api/src/functions/families.ts`, `api/src/functions/me.ts` (records the person), `frontend/src/family/FamilyPage.tsx`, `infra/bicep/storage.bicep` (`familyTables`).
+
+**Cross-references:** **D3**, **D17**, **D20**, **D21** (`ownerOid` is the key), **D22**, **D32**, **D33**, **D44**, **D54**.

@@ -125,7 +125,11 @@ $NoiseLeaves = @(
 # as an always-shown REVIEW note so the check never silently misses a container-image or
 # diag-category change. They do NOT count as drift (they'd appear on every run), but they tell
 # you "this tool can't see these; confirm them yourself or via the same-sprint Bicep discipline."
-$ReviewLeaves = @('containers', 'logs', 'metrics')
+#
+# `corsRules` (Sprint 11.1): the playback CORS origin (Sprint 8.2, D53) comes from the SWA module's
+# hostname OUTPUT, which a whole-template what-if can't evaluate, so it always showed as drift with
+# blank values. A module-scoped what-if with the concrete origin confirms it (see README).
+$ReviewLeaves = @('containers', 'logs', 'metrics', 'corsRules')
 
 Write-Host "Running what-if against $ResourceGroup (read-only)..." -ForegroundColor Cyan
 
@@ -192,7 +196,8 @@ if ($ShowNoise -and $noise.Count -gt 0) {
 if ($review.Count -gt 0) {
   Write-Host ""
   Write-Host "REVIEW ($($review.Count)): what-if cannot diff these, so this check does NOT cover them -" -ForegroundColor Magenta
-  Write-Host "  the Container App image/resources/env and diagnostic-setting categories. Confirm those" -ForegroundColor Magenta
+  Write-Host "  the Container App image/resources/env, diagnostic-setting categories and the playback" -ForegroundColor Magenta
+  Write-Host "  CORS origin (a module output what-if can't evaluate). Confirm those" -ForegroundColor Magenta
   Write-Host "  manually if you changed them (the same-sprint Bicep discipline is the real guard)." -ForegroundColor Magenta
   Write-Host "  NOTE (Sprint 6.0+, D39 impl.): the live Container App image is EXPECTED to differ from the" -ForegroundColor Magenta
   Write-Host "  Bicep ':dev' tag - the running DIGEST is CD-managed (deploy-transcoder-dev.yml pins it)," -ForegroundColor Magenta

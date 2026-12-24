@@ -19,7 +19,7 @@
  * this mirror collapses back into a direct `import { ... } from '@slaylist/shared'`.
  */
 
-import type { AudioFormat, SongState } from '@slaylist/shared';
+import type { AudioFormat, MemberKind, PublicSharing, SongState } from '@slaylist/shared';
 
 /** Mirror of `DEFAULT_LIBRARY_ID` (D19). The single library today. */
 export const DEFAULT_LIBRARY_ID = 'slaylist-home';
@@ -38,4 +38,18 @@ export const AUDIO_FORMATS: readonly AudioFormat[] = ['m4a', 'opus'];
 /** True when `value` is one of the valid finished-audio formats. */
 export function isAudioFormat(value: unknown): value is AudioFormat {
   return typeof value === 'string' && (AUDIO_FORMATS as readonly string[]).includes(value);
+}
+
+/** Sprint 11.1 (D56): member kinds, mirrored from shared. */
+export const MEMBER_KINDS: readonly MemberKind[] = ['guardian', 'kid'];
+
+export function isMemberKind(value: unknown): value is MemberKind {
+  return typeof value === 'string' && (MEMBER_KINDS as readonly string[]).includes(value);
+}
+
+/** Sprint 11.1 (D56): a kid's public-sharing setting, strictest first, mirrored from shared. */
+export const PUBLIC_SHARING: readonly PublicSharing[] = ['not-allowed', 'with-approval', 'allowed'];
+
+export function isPublicSharing(value: unknown): value is PublicSharing {
+  return typeof value === 'string' && (PUBLIC_SHARING as readonly string[]).includes(value);
 }

@@ -80,6 +80,11 @@ export interface Song {
   ownerOid: string;
   /** Entra `preferred_username`. PII — display only, never log (D32). */
   ownerDisplayName: string;
+  /**
+   * Sprint 11.1: the owner's family nickname, when the caller shares a family with them. Added to
+   * API responses only, never stored on the record. PII — display only, never log (D32).
+   */
+  ownerNickname?: string;
   /** Optional: which kid made the song (distinct from `ownerDisplayName`). */
   createdByKid?: string;
   /** Optional: for later search. */
@@ -153,3 +158,65 @@ export type PlaybackSource = {
   cacheKey: string;
   contentType: string;
 };
+
+// --- Sprint 11.1: families (D54, D56) ------------------------------------------------------------
+
+/**
+ * What a family member is. `guardian` is shown as "Parent/Guardian" (owner wording). Being a
+ * guardian is family data, separate from the Entra app role: a guardian who never uploads can still
+ * manage their family.
+ */
+export const MEMBER_KINDS = ['guardian', 'kid'] as const;
+export type MemberKind = (typeof MEMBER_KINDS)[number];
+
+/** A member joins only by accepting an invite (consent): `invited` until then, `active` after. */
+export const MEMBER_STATUSES = ['invited', 'active'] as const;
+export type MemberStatus = (typeof MEMBER_STATUSES)[number];
+
+/**
+ * Per kid, set by a Parent/Guardian: may this kid offer songs to public playlists (D54)? Ordered
+ * strictest first. A kid in several families gets the strictest of their families' settings.
+ */
+export const PUBLIC_SHARING = ['not-allowed', 'with-approval', 'allowed'] as const;
+export type PublicSharing = (typeof PUBLIC_SHARING)[number];
+
+/** A person who has signed in at least once. `displayName` is PII (D32): display only, never log. */
+export interface Person {
+  oid: string;
+  displayName: string;
+}
+
+/** One member of a family, as the API returns it. `nickname`/`displayName` are PII: never log. */
+export interface FamilyMember {
+  oid: string;
+  kind: MemberKind;
+  status: MemberStatus;
+  /** What the app calls this person, set by a Parent/Guardian. Falls back to `displayName`. */
+  nickname?: string;
+  /** The account's own name, from People. */
+  displayName: string;
+  /** Kids only. Absent means `not-allowed`. */
+  publicSharing?: PublicSharing;
+  invitedByOid: string;
+  invitedAt: string;
+  joinedAt?: string;
+}
+
+/** A family and its members, as `GET /api/families` returns it. `name` is PII: never log. */
+export interface FamilyView {
+  id: string;
+  name: string;
+  createdAt: string;
+  /** The caller's own membership, if any (an admin may see a family they are not in). */
+  me?: { kind: MemberKind; status: MemberStatus; invitedByName?: string };
+  /** Whether the caller may manage this family (a Parent/Guardian in it, or the site admin). */
+  canManage: boolean;
+  /** Everyone, invited ones included. An invitee who hasn't accepted sees only who invited them. */
+  members: FamilyMember[];
+}
+
+/** `GET /api/families`. `myPublicSharing` is the caller's strictest setting if they are a kid anywhere. */
+export interface FamiliesResponse {
+  families: FamilyView[];
+  myPublicSharing?: PublicSharing;
+}
